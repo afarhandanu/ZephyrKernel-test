@@ -521,6 +521,9 @@ jobs:
           cp anykernel_template/banner anykernel/banner
           cp anykernel_template/anykernel.sh anykernel/anykernel.sh
           cp kernel/out/arch/arm64/boot/Image anykernel/Image
+          # 'zephyr' info command: ship the script in the zip; the installer copies it to /data/adb/ksu/bin
+          cp anykernel_template/zephyr anykernel/zephyr
+          cat anykernel_template/zephyr_install.sh >> anykernel/anykernel.sh
 
           SUSFS_VER=$(grep "#define SUSFS_VERSION" kernel/include/linux/susfs.h 2>/dev/null | head -1 | cut -d'"' -f2 || echo "v2.4.0")
           KVER=$(make -s -C kernel kernelversion 2>/dev/null || echo "6.1.193")
