@@ -1,0 +1,420 @@
+#!/system/bin/sh
+# zephyr - info kernel Zephyr di terminal, dibaca langsung dari HP pas diketik.
+# Pakai :  su -c zephyr                lengkap (root)
+#          sh /data/adb/ksu/bin/zephyr  tanpa root, yang ga kebaca ditandai [ROOT]
+# Opsi  :  --plain   tanpa warna        --color   paksa warna (mis. lewat adb)
+# Read-only: tidak ngubah apa pun. Satu pengecualian: kalau root dan debugfs
+# belum ke-mount, debugfs di-mount sebentar buat baca flag EEVDF lalu dilepas.
+# POSIX sh (mksh/Toybox). Exit code selalu 0.
+
+# ---------- warna ----------
+COLOR=0
+[ -t 1 ] && COLOR=1
+[ -n "$NO_COLOR" ] && COLOR=0
+for a in "$@"; do
+  case "$a" in --plain) COLOR=0 ;; --color) COLOR=1 ;; esac
+done
+if [ "$COLOR" -eq 1 ]; then
+  E="$(printf '\033')"
+  R="${E}[0m"; B="${E}[1m"; D="${E}[2m"
+  GRN="${E}[92m"; RED="${E}[91m"; YEL="${E}[93m"; CYN="${E}[96m"; MAG="${E}[95m"; BLU="${E}[94m"
+  WHT="${E}[97m"; GRY="${E}[90m"; ORG="${E}[33m"; TEA="${E}[36m"
+else
+  R=""; B=""; D=""; GRN=""; RED=""; YEL=""; CYN=""; MAG=""; BLU=""; WHT=""; GRY=""; ORG=""; TEA=""
+fi
+HC="$CYN"   # warna bagian yang lagi aktif, diganti tiap hdr
+N_ON=0; N_OFF=0; N_MISS=0; N_ROOT=0
+
+# ---------- pembantu tampilan ----------
+LINE="=============================================="
+THIN="----------------------------------------------"
+# row WARNA TAG NAMA DETAIL
+row()  { printf '  %s%-7s%s %s%-11s%s %s\n' "$1" "[$2]" "$R" "$B$WHT" "$3" "$R" "$4"; }
+on()   { N_ON=$((N_ON+1));     row "$GRN" "ON"    "$1" "$2"; }
+off()  { N_OFF=$((N_OFF+1));   row "$GRY" "OFF"   "$1" "$2"; }
+miss() { N_MISS=$((N_MISS+1)); row "$RED" "--"    "$1" "$2"; }
+need() { N_ROOT=$((N_ROOT+1)); row "$MAG" "ROOT"  "$1" "$2"; }
+info() { row "$BLU" "INFO"  "$1" "$2"; }
+warn() { row "$YEL" "SPOOF" "$1" "$2"; }
+# kv NAMA NILAI  -> baris info biasa, sejajar dengan kolom nama di row()
+kv()   { printf '  %s%-7s%s %s%-11s%s %s%s%s\n' "$GRY" "  >" "$R" "$HC" "$1" "$R" "$WHT" "$2" "$R"; }
+sub()  { printf '  %s%s%s\n' "$GRY" "$THIN" "$R"; }
+# hdr WARNA JUDUL
+hdr()  { HC="$1"; printf '\n%s%s%s\n%s  %s%s\n%s%s%s\n' "$HC" "$LINE" "$R" "$B$HC" "$2" "$R" "$HC" "$LINE" "$R"; }
+rd()   { cat "$1" 2>/dev/null; }
+
+ROOT=0
+[ "$(id -u 2>/dev/null)" = "0" ] && ROOT=1
+
+printf '\n%s%s%s\n' "$B$CYN" "$LINE" "$R"
+printf '%s   Z E P H Y R   K E R N E L%s\n' "$B$WHT" "$R"
+printf '%s   info kernel, dibaca langsung dari HP%s\n' "$GRY" "$R"
+printf '%s%s%s\n' "$B$CYN" "$LINE" "$R"
+if [ "$ROOT" -eq 0 ]; then
+  printf '  %sTanpa root: sebagian baris ditandai [ROOT]. Lengkapnya pakai su.%s\n' "$YEL" "$R"
+fi
+
+# ---------- 0. PERANGKAT ----------
+hdr "$TEA" "PERANGKAT"
+gp() { getprop "$1" 2>/dev/null; }
+MODEL="$(gp ro.product.model)"; CODE="$(gp ro.product.device)"
+[ -n "$MODEL$CODE" ] && kv "HP" "${MODEL:-?} (${CODE:-?})"
+SOC="$(gp ro.soc.model)"; [ -z "$SOC" ] && SOC="$(gp ro.board.platform)"
+[ -n "$SOC" ] && kv "Chipset" "$(gp ro.soc.manufacturer) $SOC"
+AV="$(gp ro.build.version.release)"
+[ -n "$AV" ] && kv "Android" "$AV (SDK $(gp ro.build.version.sdk)), patch $(gp ro.build.version.security_patch)"
+RN=""
+MV="$(gp ro.mist.version_display)"
+if [ -n "$MV" ]; then
+  RN="MistOS $MV"
+  MX="$(gp ro.mist.packagetype)"; MB="$(gp ro.mist.buildtype)"
+  [ -n "$MX$MB" ] && RN="$RN ($(echo $MX $MB))"
+fi
+[ -z "$RN" ] && for pr in ro.mist.version ro.mistos.version ro.modversion ro.custom.version ro.lineage.version ro.crdroid.version ro.build.version.oplusrom.display ro.mi.os.version.incremental; do
+  RN="$(gp "$pr")"; [ -n "$RN" ] && break
+done
+[ -n "$RN" ] && kv "ROM" "$RN"
+RB="$(gp ro.build.display.id)"; [ -n "$RB" ] && kv "Build ROM" "$RB"
+SE="$(getenforce 2>/dev/null)"; [ -n "$SE" ] && kv "SELinux" "$SE"
+SLOT="$(gp ro.boot.slot_suffix)"; [ -n "$SLOT" ] && kv "Slot" "$SLOT"
+UP="$(awk '{s=int($1); printf "%d hari %d jam %d menit", s/86400, (s%86400)/3600, (s%3600)/60}' /proc/uptime 2>/dev/null)"
+[ -n "$UP" ] && kv "Nyala" "$UP"
+
+# ---------- 1. KERNEL ----------
+hdr "$CYN" "KERNEL"
+PV="$(rd /proc/version)"
+UN="$(uname -r 2>/dev/null)"
+REL="$(echo "$PV" | awk '{print $3}')"
+CC="$(echo "$PV" | sed -n 's/.*) (\([^(]*[^( ]\) *(.*/\1/p')"
+BLD="$(echo "$PV" | sed -n 's/.*#[0-9]* \(.*\)/\1/p' | sed 's/^SMP *//;s/^PREEMPT[A-Z_]* *//')"
+kv "Versi asli" "${REL:-tidak kebaca}"
+kv "Tgl build"  "${BLD:-?}"
+kv "Compiler"   "${CC:-?}"
+LD="$(echo "$PV" | sed -n 's/.*, \([A-Za-z ]*LLD [0-9.]*\).*/\1/p')"
+[ -n "$LD" ] && kv "Linker" "$LD"
+kv "Arsitektur" "$(uname -m 2>/dev/null)"
+case "$PV" in *PREEMPT*) kv "Preempt" "PREEMPT (full)" ;; esac
+sub
+kv "uname"      "${UN:-tidak kebaca}"
+case "$REL" in
+  *Zephyr*) on "Zephyr" "ini kernel Zephyr" ;;
+  *) miss "Zephyr" "string asli tidak ada kata Zephyr" ;;
+esac
+if [ -n "$UN" ] && [ -n "$REL" ]; then
+  if [ "$UN" = "$REL" ]; then on "uname" "sama dengan yang asli (tidak di-spoof)"
+  else warn "uname" "di-spoof, app liatnya string uname di atas"; fi
+fi
+
+# ---------- 2. ROOT MANAGER ----------
+hdr "$MAG" "ROOT MANAGER"
+FOUND=0
+if command -v ksud >/dev/null 2>&1; then
+  KV="$(ksud -V 2>/dev/null | head -n1)"
+  kv "ksud" "${KV:-ada, versi tidak kebaca}"
+  FOUND=1
+fi
+if command -v magisk >/dev/null 2>&1; then
+  kv "magisk" "$(magisk -v 2>/dev/null | head -n1) ($(magisk -V 2>/dev/null | head -n1))"
+  FOUND=1
+fi
+if [ -x /data/adb/apd ]; then
+  kv "APatch" "$(/data/adb/apd -V 2>/dev/null | head -n1)"
+  FOUND=1
+fi
+PKGS="$(pm list packages 2>/dev/null)"
+for spec in \
+  "com.kucingbalap1644.zephyrsu:ZephyrSU" \
+  "me.weishu.kernelsu:KernelSU" \
+  "com.sukisu.ultra:SukiSU" \
+  "com.rifsxd.ksunext:KSU-Next" \
+  "com.topjohnwu.magisk:Magisk" \
+  "me.bmax.apatch:APatch" ; do
+  pkg="${spec%%:*}"; name="${spec#*:}"
+  if echo "$PKGS" | grep -q "^package:$pkg\$"; then
+    DP="$(dumpsys package "$pkg" 2>/dev/null | grep -m2 -E 'versionName|versionCode')"
+    ver="$(echo "$DP" | grep -m1 versionName | sed 's/.*versionName=//;s/^v//')"
+    code="$(echo "$DP" | grep -m1 versionCode | sed 's/.*versionCode=//;s/ .*//')"
+    kv "$name" "manager v${ver:-?}${code:+, build $code}"
+    FOUND=1
+  fi
+done
+[ "$FOUND" -eq 0 ] && miss "Root" "tidak ada root manager yang dikenali"
+
+sub
+if [ "$ROOT" -eq 1 ]; then
+  SV=""; SVAR=""
+  if command -v ksud >/dev/null 2>&1; then
+    SV="$(ksud susfs version 2>/dev/null | head -n1)"
+    SVAR="$(ksud susfs variant 2>/dev/null | head -n1)"
+  fi
+  if [ -n "$SV" ]; then on "SUSFS" "$SV${SVAR:+ ($SVAR)}"
+  elif [ "$(grep -c susfs /proc/kallsyms 2>/dev/null)" -gt 0 ] 2>/dev/null; then on "SUSFS" "simbol susfs ada di kernel"
+  else info "SUSFS" "versi tidak kebaca, lihat KSU_SUSFS di bagian CONFIG"; fi
+  if command -v ksud >/dev/null 2>&1; then
+    KKV="$(ksud debug version 2>/dev/null | head -n1)"
+    KKV="$(echo "$KKV" | sed 's/^[Kk]ernel [Vv]ersion: *//')"
+    [ -n "$KKV" ] && kv "KSU kernel" "$KKV"
+    SF="$(ksud susfs features 2>/dev/null | tr '\n' ' ' | sed 's/CONFIG_KSU_SUSFS_//g')"
+    if [ -n "$SF" ]; then
+      kv "Fitur SUSFS" "$(echo "$SF" | wc -w | tr -d ' ') aktif:"
+      echo "$SF" | tr ' ' '\n' | grep . | while read f; do printf '  %s%-7s%s %s%-11s%s %s%s%s\n' "$GRY" "" "$R" "" "" "" "$GRY" "- $f" "$R"; done
+    fi
+    KN="$(ksud kpm num 2>/dev/null | head -n1)"
+    [ -n "$KN" ] && info "KPM" "modul termuat: $KN"
+    # ambil nilai dari keluaran ksud: jv = JSON ("kunci":nilai), pv = kunci=nilai
+    jv() { echo "$1" | sed -n "s/.*\"$2\":\"\{0,1\}\([^,\"}]*\).*/\1/p" | head -n1; }
+    pv() { echo "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -n1; }
+    # Zygisk dari modul (Zygisk Next / ReZygisk / NeoZygisk), di luar bawaan ZephyrSU
+    ZM=""
+    for m in /data/adb/modules/*/; do
+      [ -f "$m/module.prop" ] || continue; [ -e "$m/disable" ] && continue
+      zn="$(sed -n 's/^name=//p' "$m/module.prop" | head -n1)"
+      case "$zn" in
+        "Zygisk Next"*|ReZygisk*|NeoZygisk*) ZM="$zn $(sed -n 's/^version=//p' "$m/module.prop" | head -n1 | cut -d' ' -f1)"; break ;;
+      esac
+    done
+    ZS="$(ksud zygisk status 2>/dev/null | head -n1)"
+    if [ -n "$ZM" ] && [ "$(jv "$ZS" enabled)" != "true" ]; then
+      on "Zygisk" "lewat modul $ZM (bawaan ZephyrSU mati)"
+    elif [ -n "$ZS" ]; then
+      if [ "$(jv "$ZS" enabled)" = "true" ]; then
+        if [ "$(jv "$ZS" fully_active)" = "true" ]; then on "Zygisk" "bawaan, aktif penuh"
+        else info "Zygisk" "bawaan dinyalain, tapi belum aktif penuh"; fi
+      elif [ "$(jv "$ZS" enabled)" = "false" ]; then off "Zygisk" "bawaan ZephyrSU dimatiin"
+      else info "Zygisk" "status tidak kebaca"; fi
+    fi
+    MS="$(ksud mount status 2>/dev/null | tr '\n' ' ')"
+    if [ -n "$MS" ]; then
+      MM="$(pv "$MS" configured_mode)"; MP_="$(pv "$MS" next_provider)"; MI="$(pv "$MS" metamodule_id)"
+      info "Mount" "mode ${MM:-?}, dipegang ${MP_:-?}${MI:+ ($MI)}"
+    fi
+    NS="$(ksud nomount status 2>/dev/null | tr '\n' ' ')"
+    if [ -n "$NS" ]; then
+      ND="$(pv "$NS" driver_state)"; NV="$(pv "$NS" driver_version)"
+      if [ "$ND" = "ready" ]; then on "NoMount" "driver siap, versi ${NV:-?}"
+      else info "NoMount" "driver ${ND:-?}, versi ${NV:-?}"; fi
+    fi
+  fi
+  if [ -d /data/adb/modules ]; then
+    MT="$(ls /data/adb/modules 2>/dev/null | wc -l | tr -d ' ')"
+    MDIS="$(ls /data/adb/modules/*/disable 2>/dev/null | wc -l | tr -d ' ')"
+    info "Modul" "$MT terpasang, $MDIS dimatiin"
+    for m in /data/adb/modules/*/; do
+      [ -f "$m/module.prop" ] || continue
+      mn="$(sed -n 's/^name=//p' "$m/module.prop" | head -n1)"; mv_="$(sed -n 's/^version=//p' "$m/module.prop" | head -n1)"
+      if [ -e "$m/disable" ]; then mc="$GRY"; ms=" (mati)"; else mc="$WHT"; ms=""; fi
+      printf '  %-7s %s- %s %s%s%s\n' "" "$mc" "${mn:-${m%/}}" "$GRY" "${mv_}${ms}" "$R"
+    done
+  fi
+else
+  need "SUSFS" "butuh root"
+fi
+
+# ---------- 3. CONFIG ----------
+hdr "$YEL" "CONFIG KERNEL (43 cek)"
+if [ "$ROOT" -eq 1 ] && [ -r /proc/config.gz ]; then
+  # Simpan cuma baris yang dicek: config utuh kegedean buat dioper antar perintah.
+  CFG="$(zcat /proc/config.gz 2>/dev/null | grep -E '^(# )?CONFIG_(SYSVIPC|POSIX_MQUEUE|USER_NS|SCHED_BORE|CPU_FREQ_GOV_REFLEX|CPU_FREQ_DEFAULT_GOV_SCHEDUTIL|MQ_IOSCHED_ADIOS|MQ_IOSCHED_DEFAULT_ADIOS|WORKINGSET_PROTECTION_ENABLED|ANON_MIN_RATIO|CLEAN_LOW_RATIO|CLEAN_MIN_RATIO|TCP_CONG_BBR3|DEFAULT_TCP_CONG|TCP_CONG_WESTWOOD|DEFAULT_NET_SCH|NET_SCH_CAKE|MPTCP|MPTCP_IPV6|NTSYNC|BBG|NETFILTER_XT_TARGET_HL|IP_NF_TARGET_TTL|IP6_NF_TARGET_HL|USB_RTL8152|USB_NET_AX88179_178A|CRYPTO_LZ4K|CRYPTO_LZ4KD|ZRAM_DEF_COMP|NTFS3_FS|CIFS|SND_USB_AUDIO|HID_SONY|SONY_FF|HID_PLAYSTATION|PLAYSTATION_FF|JOYSTICK_XPAD_FF|KSU|KSU_SUSFS|KPM|NOMOUNT|LTO_CLANG_THIN|LRU_GEN_ENABLED)[= ]')"
+  PASS=0; FAIL=0; GP=0; GT=0; BAD=""
+  chk() { # chk NAMA BARIS_HARAPAN
+    line="$(echo "$CFG" | grep -m1 "^CONFIG_$1=")"
+    [ -z "$line" ] && line="$(echo "$CFG" | grep -m1 "^# CONFIG_$1 is not set")"
+    GT=$((GT+1))
+    if [ "$line" = "$2" ]; then PASS=$((PASS+1)); GP=$((GP+1)); else
+      FAIL=$((FAIL+1)); BAD="$BAD $1"
+    fi
+  }
+  grp() { # grp NAMA_GRUP  -> cetak ringkasan grup lalu reset
+    if [ "$GP" -eq "$GT" ]; then row "$GRN" "OK" "$1" "$GP/$GT"
+    else row "$RED" "FAIL" "$1" "$GP/$GT  beda:$BAD"; fi
+    GP=0; GT=0; BAD=""
+  }
+  chk SCHED_BORE 'CONFIG_SCHED_BORE=y'
+  chk CPU_FREQ_GOV_REFLEX 'CONFIG_CPU_FREQ_GOV_REFLEX=y'
+  chk CPU_FREQ_DEFAULT_GOV_SCHEDUTIL 'CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y'
+  grp "CPU"
+  chk MQ_IOSCHED_ADIOS 'CONFIG_MQ_IOSCHED_ADIOS=y'
+  chk MQ_IOSCHED_DEFAULT_ADIOS 'CONFIG_MQ_IOSCHED_DEFAULT_ADIOS=y'
+  grp "I/O"
+  chk WORKINGSET_PROTECTION_ENABLED 'CONFIG_WORKINGSET_PROTECTION_ENABLED=y'
+  chk ANON_MIN_RATIO 'CONFIG_ANON_MIN_RATIO=5'
+  chk CLEAN_LOW_RATIO 'CONFIG_CLEAN_LOW_RATIO=0'
+  chk CLEAN_MIN_RATIO 'CONFIG_CLEAN_MIN_RATIO=5'
+  chk LRU_GEN_ENABLED '# CONFIG_LRU_GEN_ENABLED is not set'
+  chk CRYPTO_LZ4K 'CONFIG_CRYPTO_LZ4K=y'
+  chk CRYPTO_LZ4KD 'CONFIG_CRYPTO_LZ4KD=y'
+  chk ZRAM_DEF_COMP 'CONFIG_ZRAM_DEF_COMP="lz4kd"'
+  grp "Memori"
+  chk TCP_CONG_BBR3 'CONFIG_TCP_CONG_BBR3=y'
+  chk DEFAULT_TCP_CONG 'CONFIG_DEFAULT_TCP_CONG="bbr3"'
+  chk TCP_CONG_WESTWOOD 'CONFIG_TCP_CONG_WESTWOOD=y'
+  chk DEFAULT_NET_SCH 'CONFIG_DEFAULT_NET_SCH="fq"'
+  chk NET_SCH_CAKE 'CONFIG_NET_SCH_CAKE=y'
+  chk MPTCP 'CONFIG_MPTCP=y'
+  chk MPTCP_IPV6 'CONFIG_MPTCP_IPV6=y'
+  chk NETFILTER_XT_TARGET_HL 'CONFIG_NETFILTER_XT_TARGET_HL=y'
+  chk IP_NF_TARGET_TTL 'CONFIG_IP_NF_TARGET_TTL=y'
+  chk IP6_NF_TARGET_HL 'CONFIG_IP6_NF_TARGET_HL=y'
+  grp "Jaringan"
+  chk KSU 'CONFIG_KSU=y'
+  chk KSU_SUSFS 'CONFIG_KSU_SUSFS=y'
+  chk KPM 'CONFIG_KPM=y'
+  chk NOMOUNT 'CONFIG_NOMOUNT=y'
+  chk BBG 'CONFIG_BBG=y'
+  grp "Root/aman"
+  chk SYSVIPC 'CONFIG_SYSVIPC=y'
+  chk POSIX_MQUEUE 'CONFIG_POSIX_MQUEUE=y'
+  chk USER_NS 'CONFIG_USER_NS=y'
+  chk NTSYNC 'CONFIG_NTSYNC=y'
+  grp "Container"
+  chk USB_RTL8152 'CONFIG_USB_RTL8152=y'
+  chk USB_NET_AX88179_178A 'CONFIG_USB_NET_AX88179_178A=y'
+  chk SND_USB_AUDIO 'CONFIG_SND_USB_AUDIO=y'
+  chk HID_SONY 'CONFIG_HID_SONY=y'
+  chk SONY_FF 'CONFIG_SONY_FF=y'
+  chk HID_PLAYSTATION 'CONFIG_HID_PLAYSTATION=y'
+  chk PLAYSTATION_FF 'CONFIG_PLAYSTATION_FF=y'
+  chk JOYSTICK_XPAD_FF 'CONFIG_JOYSTICK_XPAD_FF=y'
+  grp "USB/pad"
+  chk NTFS3_FS 'CONFIG_NTFS3_FS=y'
+  chk CIFS 'CONFIG_CIFS=y'
+  grp "Filesystem"
+  chk LTO_CLANG_THIN 'CONFIG_LTO_CLANG_THIN=y'
+  grp "Build"
+  sub
+  if [ "$FAIL" -eq 0 ]; then printf '  %s%sTotal: %s/43 sesuai%s\n' "$B" "$GRN" "$PASS" "$R"
+  else printf '  %s%sTotal: %s sesuai, %s beda (dari 43)%s\n' "$B" "$RED" "$PASS" "$FAIL" "$R"; fi
+else
+  need "Config" "butuh root dan /proc/config.gz kebaca"
+fi
+
+# ---------- 4. CPU ----------
+hdr "$GRN" "CPU"
+GA="$(rd /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors)"
+kv "Core" "$(rd /sys/devices/system/cpu/online) online (dari $(rd /sys/devices/system/cpu/possible))"
+for p in /sys/devices/system/cpu/cpufreq/policy*; do
+  [ -d "$p" ] || continue
+  g="$(rd "$p/scaling_governor")"
+  lo="$(rd "$p/cpuinfo_min_freq")"; hi="$(rd "$p/cpuinfo_max_freq")"; cu="$(rd "$p/scaling_cur_freq")"
+  kv "${p##*/}" "cpu $(rd "$p/related_cpus") | ${g:-?} | $((${lo:-0}/1000))-$((${hi:-0}/1000)) MHz, kini $((${cu:-0}/1000))"
+done
+kv "Governor" "${GA:-?}"
+sub
+case " $GA " in *" reflex "*) on "Reflex" "terdaftar, bisa dipilih" ;; *) miss "Reflex" "tidak terdaftar" ;; esac
+BORE="$(rd /proc/sys/kernel/sched_bore)"
+if [ "$BORE" = "1" ]; then on "BORE" "nyala"
+elif [ "$BORE" = "0" ]; then off "BORE" "ada tapi dimatiin"
+else miss "BORE" "tidak kebaca"; fi
+EV=""
+if [ -r /sys/kernel/debug/sched/features ]; then
+  EV="$(grep -o PLACE_LAG /sys/kernel/debug/sched/features 2>/dev/null | head -n1)"
+elif [ "$ROOT" -eq 1 ]; then
+  if mount -t debugfs none /sys/kernel/debug 2>/dev/null; then
+    EV="$(grep -o PLACE_LAG /sys/kernel/debug/sched/features 2>/dev/null | head -n1)"
+    umount /sys/kernel/debug 2>/dev/null
+  fi
+fi
+if [ "$EV" = "PLACE_LAG" ]; then on "EEVDF" "aktif (PLACE_LAG ada)"
+elif [ "$ROOT" -eq 1 ]; then miss "EEVDF" "PLACE_LAG tidak ketemu / debugfs tidak bisa dibaca"
+else need "EEVDF" "butuh root"; fi
+DD="$(rd /proc/sys/kernel/sched_delay_dequeue)"
+if [ "$DD" = "1" ]; then on "DelayDeq" "nyala"
+elif [ "$DD" = "0" ]; then off "DelayDeq" "ada tapi dimatiin"
+else off "DelayDeq" "tidak ada di kernel ini"; fi
+TZ=""
+for z in /sys/class/thermal/thermal_zone*; do
+  case "$(rd "$z/type")" in *cpu*|*soc*|*CPU*) TZ="$(rd "$z/temp")"; [ -n "$TZ" ] && break ;; esac
+done
+[ -n "$TZ" ] && [ "$TZ" -gt 1000 ] 2>/dev/null && kv "Suhu CPU" "$((TZ/1000)) C"
+
+# ---------- 5. I/O & MEMORI ----------
+hdr "$ORG" "I/O & MEMORI"
+MT_="$(awk '/^MemTotal/{t=$2}/^MemAvailable/{a=$2}END{if(t)printf "%d MB total, %d MB tersedia", t/1024, a/1024}' /proc/meminfo 2>/dev/null)"
+[ -n "$MT_" ] && kv "RAM" "$MT_"
+SW="$(awk '/^SwapTotal/{t=$2}/^SwapFree/{f=$2}END{if(t)printf "%d MB, kepake %d MB", t/1024, (t-f)/1024}' /proc/meminfo 2>/dev/null)"
+[ -n "$SW" ] && kv "Swap/zram" "$SW"
+SWP="$(rd /proc/sys/vm/swappiness)"; [ -n "$SWP" ] && kv "Swappiness" "$SWP"
+sub
+IO=""
+for q in /sys/block/sda/queue/scheduler /sys/block/mmcblk0/queue/scheduler; do
+  [ -r "$q" ] && { IO="$(rd "$q")"; break; }
+done
+case "$IO" in
+  *"[adios]"*) on "ADIOS" "aktif" ;;
+  "") miss "ADIOS" "scheduler tidak kebaca" ;;
+  *) miss "ADIOS" "bukan yang aktif" ;;
+esac
+[ -n "$IO" ] && kv "Scheduler" "$IO"
+RA="$(rd "${q%/scheduler}/read_ahead_kb")"; [ -n "$RA" ] && kv "Read-ahead" "$RA KB"
+ZR="$(rd /sys/block/zram0/comp_algorithm)"
+ZA="$(echo "$ZR" | sed -n 's/.*\[\([^]]*\)\].*/\1/p')"
+case "$ZA" in
+  lz4kd) on "zram" "pakai lz4kd" ;;
+  "") miss "zram" "algoritma tidak kebaca" ;;
+  *) info "zram" "pakai $ZA (pilihan ROM)" ;;
+esac
+[ -n "$ZR" ] && kv "Tersedia" "$ZR"
+L1="$(rd /proc/sys/vm/anon_min_ratio)"; L2="$(rd /proc/sys/vm/clean_low_ratio)"; L3="$(rd /proc/sys/vm/clean_min_ratio)"
+if [ -z "$L1$L2$L3" ]; then miss "le9uo" "sysctl tidak ada"
+elif [ "$L1" = "5" ] && [ "$L2" = "0" ] && [ "$L3" = "5" ]; then on "le9uo" "5 / 0 / 5 (sesuai)"
+else info "le9uo" "$L1 / $L2 / $L3 (bawaan Zephyr 5 / 0 / 5)"; fi
+MG="$(rd /sys/kernel/mm/lru_gen/enabled)"
+case "$MG" in
+  0x0000) off "MGLRU" "mati (sengaja, yang dipake le9uo)" ;;
+  "") miss "MGLRU" "tidak kebaca" ;;
+  *) info "MGLRU" "nyala ($MG)" ;;
+esac
+if ps -e 2>/dev/null | grep -q kcompressd; then on "Kcompressd" "jalan"
+elif [ "$ROOT" -eq 1 ]; then miss "Kcompressd" "proses tidak ketemu"
+else need "Kcompressd" "butuh root"; fi
+
+# ---------- 6. JARINGAN ----------
+hdr "$BLU" "JARINGAN"
+TCP="$(rd /proc/sys/net/ipv4/tcp_congestion_control)"
+QD="$(rd /proc/sys/net/core/default_qdisc)"
+MP="$(rd /proc/sys/net/mptcp/enabled)"
+[ "$TCP" = "bbr3" ] && on "BBRv3" "aktif" || miss "BBRv3" "TCP sekarang: ${TCP:-?}"
+[ "$QD" = "fq" ] && on "fq" "qdisc bawaan" || info "qdisc" "${QD:-?}"
+if [ "$MP" = "1" ]; then on "MPTCP" "nyala"
+elif [ "$MP" = "0" ]; then off "MPTCP" "ada tapi dimatiin"
+else miss "MPTCP" "tidak ada"; fi
+TA="$(rd /proc/sys/net/ipv4/tcp_available_congestion_control)"; [ -n "$TA" ] && kv "TCP lain" "$TA"
+ECN="$(rd /proc/sys/net/ipv4/tcp_ecn)"; [ -n "$ECN" ] && kv "ECN" "$ECN"
+TFO="$(rd /proc/sys/net/ipv4/tcp_fastopen)"; [ -n "$TFO" ] && kv "Fast Open" "$TFO"
+
+# ---------- 7. LAINNYA ----------
+hdr "$MAG" "FITUR LAIN"
+LSM="$(rd /sys/kernel/security/lsm)"
+case "$LSM" in
+  *baseband_guard*) on "BBG" "baseband_guard aktif" ;;
+  "") [ "$ROOT" -eq 1 ] && miss "BBG" "daftar LSM tidak kebaca" || need "BBG" "butuh root" ;;
+  *) miss "BBG" "tidak ada di LSM" ;;
+esac
+RK="$(ls /proc/rekernel 2>/dev/null | head -n1)"
+[ -n "$RK" ] && on "Re:Kernel" "unit $RK" || miss "Re:Kernel" "/proc/rekernel tidak ada"
+if [ "$ROOT" -eq 1 ]; then
+  NR="$(grep -c rkx_ /proc/kallsyms 2>/dev/null)"; NN="$(grep -c nomount /proc/kallsyms 2>/dev/null)"
+  [ "${NR:-0}" -gt 0 ] && on "RKX" "$NR simbol di kernel" || miss "RKX" "simbol tidak ketemu"
+  [ "${NN:-0}" -gt 0 ] && on "NoMount" "$NN simbol di kernel" || miss "NoMount" "simbol tidak ketemu"
+else
+  need "RKX" "butuh root"
+  need "NoMount" "butuh root"
+fi
+if [ -e /dev/ntsync ]; then
+  NP="$(ls -l /dev/ntsync 2>/dev/null | awk '{print $1}')"
+  case "$NP" in
+    crw-------*) on "NTSYNC" "ada, tapi cuma root yang bisa buka ($NP)" ;;
+    *) on "NTSYNC" "ada ($NP)" ;;
+  esac
+else miss "NTSYNC" "/dev/ntsync tidak ada"; fi
+IPC="$(ls /proc/sysvipc 2>/dev/null | tr '\n' ' ')"
+[ -n "$IPC" ] && on "SysV IPC" "$IPC" || miss "SysV IPC" "tidak ada"
+FS="$(grep -e mqueue -e ntfs3 -e cifs /proc/filesystems 2>/dev/null | awk '{print $NF}' | tr '\n' ' ')"
+[ -n "$FS" ] && info "Filesystem" "$FS"
+
+hdr "$WHT" "RINGKASAN"
+printf '  %s%s nyala%s   %s%s mati%s   %s%s tidak ada%s   %s%s butuh root%s\n' \
+  "$B$GRN" "$N_ON" "$R" "$GRY" "$N_OFF" "$R" "$RED" "$N_MISS" "$R" "$MAG" "$N_ROOT" "$R"
+printf '%s%s%s\n' "$WHT" "$LINE" "$R"
+printf '\n%sCatatan: USB LAN, USB DAC, getar gamepad, OTG NTFS dan TTL cuma kebukti\ndari config. Jalan tidaknya baru ketauan pas alatnya dicolok.%s\n\n' "$D" "$R"
+exit 0
