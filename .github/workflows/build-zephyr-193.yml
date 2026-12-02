@@ -526,6 +526,11 @@ jobs:
           KVER=$(make -s -C kernel kernelversion 2>/dev/null || echo "6.1.193")
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/banner
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/anykernel.sh
+          # Installer fallback: bake the real release string in, so it never prints 6.1.190 when strings/awk are missing at flash time
+          NKV=$(strings kernel/out/arch/arm64/boot/Image | grep -m1 "Linux version " | awk '{print $3}' || true)
+          [ -z "$NKV" ] && NKV="${KVER}-android14-11-Zephyr"
+          sed -i "s/native_kver=\"6.1.190-android14-11-Zephyr\"/native_kver=\"${NKV}\"/" anykernel/anykernel.sh
+          grep -q "native_kver=\"${NKV}\"" anykernel/anykernel.sh
           if [ "${{ matrix.variant }}" = "vanilla" ]; then
             sed -i "s/FinaSU & SUSFS/Vanilla (Non-Root)/" anykernel/banner
           else
