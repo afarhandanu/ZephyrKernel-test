@@ -190,6 +190,9 @@ jobs:
           echo "fbd748d166bbf6580d24659cf69f11303de0ddee3fd9e98ea4c6df54d81239be  ../reflex-v0.4.0.patch" | sha256sum -c -
           patch -p1 --fuzz=3 < ../reflex-v0.4.0.patch
           grep -q 'CPUFREQ_REFLEX_VERSION  "0.4.0"' drivers/cpufreq/cpufreq_reflex.c
+          echo "9c. kallsyms: zero pad before the token table (kptools/KPM patch misreads it when the symbol count is a multiple of 8)..."
+          sed -i 's|^\toutput_label("kallsyms_token_table");|\tprintf("\\t.byte 0\\n");\n&|' scripts/kallsyms.c
+          grep -B1 'output_label("kallsyms_token_table");' scripts/kallsyms.c | grep -q 'byte 0'
           echo "10. Integrating Re:Kernel (Binder/Signal Netlink server)..."
           python3 ../saga_build/kernel/addons/rekernel/inject.py .
           grep -q "Re:Kernel" drivers/android/binder.c
