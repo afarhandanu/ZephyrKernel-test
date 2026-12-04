@@ -361,6 +361,12 @@ jobs:
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e LOCALVERSION_AUTO
           KVER=$(make -s kernelversion 2>/dev/null || echo "6.1.x")
           echo "KMI Version string locked to: ${KVER}$(cat .scmversion)"
+      - name: Enlarge Kernel Log Buffer (dmesg 2 MB)
+        run: |
+          cd kernel
+          # 2^21 = 2 MB ring buffer (was 2^17 = 128 KB) so early-boot lines survive for debugging
+          ./scripts/config --file arch/arm64/configs/gki_defconfig --set-val LOG_BUF_SHIFT 21
+          grep -q "^CONFIG_LOG_BUF_SHIFT=21$" arch/arm64/configs/gki_defconfig
       - name: Configure LTO Mode (${{ matrix.lto }})
         run: |
           cd kernel
@@ -498,6 +504,7 @@ jobs:
           fi
           echo "Generating gki_defconfig..."
           make -j$(nproc --all) O=out ARCH=arm64 CC="ccache clang" LLVM=1 LLVM_IAS=1 $EXTRA_MAKE_ARGS KBUILD_BUILD_USER="kucingbalap1644" KBUILD_BUILD_HOST="ZephyrCI" gki_defconfig
+          grep -q "^CONFIG_LOG_BUF_SHIFT=21$" out/.config || { echo "FATAL: CONFIG_LOG_BUF_SHIFT=21 was dropped from out/.config!" >&2; exit 1; }
           if [ "${{ matrix.variant }}" != "vanilla" ]; then
             echo "=== Verifying KSU, SUSFS & NoMount in resolved out/.config ==="
             grep -E "^CONFIG_(KSU(=|_)|NOMOUNT=)" out/.config
@@ -527,6 +534,10 @@ jobs:
           # 'zephyr' info command: ship the script in the zip; the installer copies it to /data/adb/ksu/bin
           cp anykernel_template/zephyr anykernel/zephyr
           cat anykernel_template/zephyr_install.sh >> anykernel/anykernel.sh
+          # Slot fallback (/proc/bootconfig + bootctl): inserted right before ak3-core is sourced
+          sed -i '/^# import functions\/variables and setup patching$/r anykernel_template/slot_fallback.sh' anykernel/anykernel.sh
+          grep -q '^# Slot fallback (193)' anykernel/anykernel.sh
+          sh -n anykernel/anykernel.sh
 
           SUSFS_VER=$(grep "#define SUSFS_VERSION" kernel/include/linux/susfs.h 2>/dev/null | head -1 | cut -d'"' -f2 || echo "v2.4.0")
           KVER=$(make -s -C kernel kernelversion 2>/dev/null || echo "6.1.193")
