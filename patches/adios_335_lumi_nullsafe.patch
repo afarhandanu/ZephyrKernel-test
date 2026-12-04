@@ -1,0 +1,225 @@
+--- a/block/adios.c	2026-12-04 13:39:56.281941807 +0000
++++ b/block/adios.c	2026-12-04 13:39:56.285209561 +0000
+@@ -73,7 +73,7 @@
+  *   a request lands in Tier 1 (immediate deadline) like any other
+  *   synchronous request -- never delayed behind Tier 2 reordering.
+  * - The data portion of a request that needed an actual PREFLUSH is
+- *   resubmitted at the head of the queue once the flush completes, which
++ *   resubmitted via BLK_MQ_INSERT_AT_HEAD once the flush completes, which
+  *   lands in Tier 0 here, ahead of everything else.
+  * - REQ_PREFLUSH/REQ_FUA and RQF_FLUSH_SEQ requests are already excluded
+  *   from bio/request merging by the generic block layer (rq_mergeable(),
+@@ -990,9 +990,21 @@
+ 	return (rq->cmd_flags & REQ_OP_MASK) != REQ_OP_READ;
+ }
+ 
+-// Helper function to retrieve adios_rq_data from a request
++/*
++ * Helper function to retrieve adios_rq_data from a request
++ *
++ * Linux 6.1 port: this returns NULL for a request that has no adios_rq_data,
++ * and every caller that is handed an arbitrary request must cope with that.
++ * In 6.1, blk_mq_rq_ctx_init() skips ->prepare_request() for REQ_PREFLUSH and
++ * REQ_FUA requests and sets RQF_ELVPRIV only on the ones it did prepare, yet
++ * the flush-flagged ones still carry RQF_ELV: ->completed_request() runs for
++ * every one of them, and ->insert_requests() is handed one when it is requeued
++ * without RQF_DONTPREP. (Since 6.5 every scheduler-owned request is prepared,
++ * which is what upstream ADIOS relies on.) rq->elv.priv[0] is also NULL when
++ * adios_prepare_request() could not allocate.
++ */
+ static inline struct adios_rq_data *get_rq_data(struct request *rq) {
+-	return rq->elv.priv[0];
++	return (rq->rq_flags & RQF_ELVPRIV) ? rq->elv.priv[0] : NULL;
+ }
+ 
+ static inline
+@@ -1453,8 +1465,7 @@
+ 		q->last_merge = NULL;
+ }
+ 
+-// Convert a queue depth to the corresponding word depth for shallow allocation
+-static int to_word_depth(struct blk_mq_hw_ctx *hctx, unsigned int qdepth) {
++static int adios_to_word_depth(struct blk_mq_hw_ctx *hctx, unsigned int qdepth) {
+ 	struct sbitmap_queue *bt = &hctx->sched_tags->bitmap_tags;
+ 	const unsigned int nrr = hctx->queue->nr_requests;
+ 
+@@ -1469,7 +1480,7 @@
+ 	if (op_is_sync(opf) && !op_is_write(opf))
+ 		return;
+ 
+-	data->shallow_depth = to_word_depth(data->hctx, ad->async_depth);
++	data->shallow_depth = adios_to_word_depth(data->hctx, ad->async_depth);
+ }
+ 
+ // The number of requests in the queue was notified from the block layer
+@@ -1546,12 +1557,16 @@
+ 		struct request *rq, bool pq_idx) {
+ 	struct adios_rq_data *rd = get_rq_data(rq);
+ 
+-	/* We're sure that rd->managed == true */
+-	union adios_in_flight_rqs ifr = {
+-		.count          = 1,
+-		.total_pred_lat = rd->pred_lat,
+-	};
+-	atomic64_add(ifr.scalar, &ad->in_flight_rqs.atomic);
++	/* A request without adios_rq_data (see get_rq_data()) is queued here but
++	 * never accounted: adios_completed_request() skips it the same way. */
++	if (likely(rd)) {
++		/* We're sure that rd->managed == true */
++		union adios_in_flight_rqs ifr = {
++			.count          = 1,
++			.total_pred_lat = rd->pred_lat,
++		};
++		atomic64_add(ifr.scalar, &ad->in_flight_rqs.atomic);
++	}
+ 
+ 	scoped_guard(spinlock_irqsave, &ad->pq_lock) {
+ 		bool was_empty = list_empty(&ad->prio_queue[pq_idx]);
+@@ -1563,7 +1578,7 @@
+ 
+ // Insert a request into the scheduler (after Read & Write models stabilized)
+ static void insert_request_post_stability(struct blk_mq_hw_ctx *hctx,
+-		struct request *rq, bool insert_flags, struct list_head *free) {
++		struct request *rq, bool at_head, struct list_head *free) {
+ 	struct request_queue *q = hctx->queue;
+ 	struct adios_data *ad = q->elevator->elevator_data;
+ 	struct adios_rq_data *rd = get_rq_data(rq);
+@@ -1576,8 +1591,8 @@
+ 	if (unlikely(rd->pred_lat > ad->lat_model_latency_limit))
+ 		rd->pred_lat = ad->lat_model_latency_limit;
+ 
+-	/* Tier-0: BLK_MQ_INSERT_AT_HEAD Requests */
+-	if (insert_flags) {
++	/* Tier-0: at_head Requests */
++	if (at_head) {
+ 		insert_to_prio_queue(ad, rq, 0);
+ 		return;
+ 	}
+@@ -1588,11 +1603,11 @@
+ 
+ // Insert a request into the scheduler (before Read & Write models stabilizes)
+ static void insert_request_pre_stability(struct blk_mq_hw_ctx *hctx,
+-		struct request *rq, bool insert_flags, struct list_head *free) {
++		struct request *rq, bool at_head, struct list_head *free) {
+ 	struct adios_data *ad = hctx->queue->elevator->elevator_data;
+ 	struct adios_rq_data *rd = get_rq_data(rq);
+ 	u8 optype = adios_optype(rq);
+-	u8 pq_idx = !insert_flags;
++	u8 pq_idx = !at_head;
+ 	bool stable = false;
+ 
+ 	rd->managed = true;
+@@ -1617,7 +1632,7 @@
+ // Insert multiple requests into the scheduler
+ static void adios_insert_requests(struct blk_mq_hw_ctx *hctx,
+ 				   struct list_head *list,
+-				   bool insert_flags) {
++				   bool at_head) {
+ 	struct request_queue *q = hctx->queue;
+ 	struct adios_data *ad = q->elevator->elevator_data;
+ 	struct request *rq;
+@@ -1633,10 +1648,15 @@
+ 		}
+ 		rq = list_first_entry(list, struct request, queuelist);
+ 		list_del_init(&rq->queuelist);
+-		if (likely(ad->models_stable))
+-			insert_request_post_stability(hctx, rq, insert_flags, &free);
++		/* No adios_rq_data (see get_rq_data()): the deadline tree and the
++		 * latency model cannot track it, so it takes the priority queue,
++		 * which only links rq->queuelist. */
++		if (unlikely(!get_rq_data(rq)))
++			insert_to_prio_queue(ad, rq, !at_head);
++		else if (likely(ad->models_stable))
++			insert_request_post_stability(hctx, rq, at_head, &free);
+ 		else
+-			insert_request_pre_stability(hctx, rq, insert_flags, &free);
++			insert_request_pre_stability(hctx, rq, at_head, &free);
+ 	}} while (!stop);
+ 
+ 	blk_mq_free_requests(&free);
+@@ -1647,36 +1667,15 @@
+ 	struct adios_data *ad = rq->q->elevator->elevator_data;
+ 	struct adios_rq_data *rd;
+ 
+-	/*
+-	 * REVIEW FIX (partial -- see this patch's own changelog for the
+-	 * scope note): mempool_alloc() under GFP_ATOMIC is NOT guaranteed
+-	 * to succeed -- if the pool's reserved elements are all checked
+-	 * out AND the backing allocator also fails under atomic/no-wait
+-	 * conditions, it returns NULL. The old code fed that straight into
+-	 * memset(rd, 0, ...) with no check -- an immediate NULL-pointer
+-	 * deref/panic under exactly the memory-pressure conditions this
+-	 * scheduler's own shrink-model logic exists to survive. This check
+-	 * prevents that specific, guaranteed crash. It does NOT make the
+-	 * rest of the file NULL-safe: get_rq_data() is a raw
+-	 * `return rq->elv.priv[0];` with no NULL check, and every one of
+-	 * its ~8 call sites dereferences the result immediately -- so a
+-	 * request left with priv[0] == NULL here will still crash a few
+-	 * lines later in the insert path, just not right here. A complete
+-	 * fix needs either auditing/hardening every get_rq_data() call
+-	 * site, or restructuring this scheduler to pre-allocate per-tag
+-	 * private data at init time (bounded by q->nr_requests, so it
+-	 * could never fail here at all) instead of a mempool -- both are
+-	 * real, larger pieces of work, deliberately out of scope for this
+-	 * pass.
+-	 */
++	/* GFP_ATOMIC: NULL once the slab and the pool's reserve are both empty,
++	 * which nr_requests raised after init allows. get_rq_data() callers cope. */
+ 	rd = mempool_alloc(ad->rq_data_pool, GFP_ATOMIC);
+-	if (unlikely(!rd)) {
+-		rq->elv.priv[0] = NULL;
++	rq->elv.priv[0] = rd;
++	if (unlikely(!rd))
+ 		return;
+-	}
++
+ 	memset(rd, 0, sizeof(*rd));
+ 	rd->rq = rq;
+-	rq->elv.priv[0] = rd;
+ }
+ 
+ static struct adios_rq_data *get_dl_first_rd(struct adios_data *ad, bool idx) {
+@@ -2006,6 +2005,7 @@
+ 	return rq;
+ }
+ 
++
+ // Dispatch a request to the hardware queue
+ static struct request *adios_dispatch_request(struct blk_mq_hw_ctx *hctx) {
+ 	struct adios_data *ad = hctx->queue->elevator->elevator_data;
+@@ -2088,13 +2088,11 @@
+ static void adios_completed_request(struct request *rq, u64 now) {
+ 	struct adios_data *ad = rq->q->elevator->elevator_data;
+ 	struct adios_rq_data *rd = get_rq_data(rq);
+-
+-	if (!rd)
+-		return;
+-
+ 	union adios_in_flight_rqs ifr = { .scalar = 0 };
+ 
+-	if (rd->managed) {
++	/* rd is NULL for the flush-flagged requests of Linux 6.1 (see
++	 * get_rq_data()); they are handled like any other unmanaged request. */
++	if (rd && rd->managed) {
+ 		union adios_in_flight_rqs ifr_to_sub = {
+ 			.count          = 1,
+ 			.total_pred_lat = rd->pred_lat,
+@@ -2122,7 +2120,8 @@
+ 	u64 lct = pc->last_completed_time ?: rq->io_start_time_ns;
+ 	pc->last_completed_time = (ifr.count) ? now : 0;
+ 
+-	if (!rq->io_start_time_ns || !rd->block_size || unlikely(now < lct)) {
++	if (!rd || !rq->io_start_time_ns || !rd->block_size ||
++			unlikely(now < lct)) {
+ 		local_irq_restore(flags);
+ 		return;
+ 	}
+@@ -2210,7 +2209,7 @@
+ 
+ 	if (rq->elv.priv[0]) {
+ 		// Free adios_rq_data back to the memory pool
+-		mempool_free(get_rq_data(rq), ad->rq_data_pool);
++		mempool_free(rq->elv.priv[0], ad->rq_data_pool);
+ 		rq->elv.priv[0] = NULL;
+ 	}
+ }
