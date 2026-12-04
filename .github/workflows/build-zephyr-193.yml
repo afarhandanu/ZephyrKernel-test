@@ -251,6 +251,9 @@ jobs:
           patch -p1 --fuzz=3 < ../saga_build/kernel/addons/adios/adios-android14-6.1-v3.3.5.patch
           patch -p1 --fuzz=3 < ../patches/adios_over_mq_deadline.patch
           grep -q 'ADIOS_VERSION "3.3.' block/adios.c
+          echo "13b. ADIOS: Luminaire 6.1 NULL-safety for requests without scheduler data (flush/FUA requeue)..."
+          patch -p1 < ../patches/adios_335_lumi_nullsafe.patch
+          grep -q 'Linux 6.1 port: this returns NULL' block/adios.c
       - name: "Integrate Root Variant (${{ matrix.variant }}) & SUSFS Patches"
         if: matrix.variant != 'vanilla'
         run: |
