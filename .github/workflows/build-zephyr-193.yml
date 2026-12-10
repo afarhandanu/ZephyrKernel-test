@@ -113,8 +113,13 @@ jobs:
       - name: Clone Luminaire Kernel 6.1.193 Source Tree
         run: |
           rm -rf kernel
-          echo "Cloning Luminaire Kernel 6.1.193 base (branch: android14-6.1-lts)..."
-          git clone --depth=1 -b android14-6.1-lts https://github.com/chainonyourdoor/LuminaireKernel-6.1.git kernel
+          echo "Cloning Luminaire Kernel 6.1.193 base (android14-6.1-lts, pinned commit d5e1e0991d)..."
+          LUMI_COMMIT=d5e1e0991dbbe9d23cfdfd9340bd5a033059a196
+          git init -q kernel
+          git -C kernel remote add origin https://github.com/chainonyourdoor/LuminaireKernel-6.1.git
+          git -C kernel fetch --depth=1 origin "$LUMI_COMMIT"
+          git -C kernel checkout -q FETCH_HEAD
+          test "$(git -C kernel rev-parse HEAD)" = "$LUMI_COMMIT"
           grep -q "^SUBLEVEL = 193$" kernel/Makefile
           echo "Applying ZRAM/Binder swapops unlocked migration page panic fix..."
           sed -i 's/BUG_ON(!PageLocked(p));/WARN_ON_ONCE(!PageLocked(p));/' kernel/include/linux/swapops.h
