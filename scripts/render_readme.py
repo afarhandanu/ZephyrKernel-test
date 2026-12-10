@@ -2,7 +2,7 @@
 """Render README.md from README.template.md for the kernel version that was just built.
 
 Called by the build workflows after a successful release, so README.md always
-describes the most recently built version (6.1.190 or 6.1.193).
+describes the most recently built version (6.1.190, 6.1.193 or 6.1.194).
 Edit README.template.md (shared text) or VERSIONS below, never README.md itself.
 """
 import argparse
@@ -33,6 +33,17 @@ VERSIONS = {
             "- **Upstream Linux 6.1.193 LTS Core:** Built on the Luminaire `android14-6.1-lts` tree, "
             "which merges upstream Linux 6.1.193 LTS into the Android Common Kernel, with the same "
             "Zephyr KMI fixes and addon patches applied on top as on 6.1.190."
+        ),
+    },
+    "6.1.194": {
+        "workflow_file": "build-zephyr-194.yml",
+        "base": "Luminaire `android14-6.1-lts`",
+        "tags": "`v6.1.194-<date>-...`",
+        "intro_base": "Linux 6.1.194 LTS on the Luminaire `android14-6.1-lts` base.",
+        "core_bullet": (
+            "- **Upstream Linux 6.1.194 LTS Core:** Built on the Luminaire `android14-6.1-lts` tree, "
+            "which merges upstream Linux 6.1.194 LTS into the Android Common Kernel, with the same "
+            "Zephyr KMI fixes and addon patches applied on top as on 6.1.193."
         ),
     },
 }
