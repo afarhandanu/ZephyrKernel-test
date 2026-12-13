@@ -1,0 +1,155 @@
+name: Promote build artifact to release (manual)
+
+# A build run with "publish" unchecked still uploads its flashable zip as a
+# run artifact. This workflow takes that existing artifact and publishes it
+# as a GitHub Release, so a skipped release can be covered WITHOUT rebuilding.
+# It never compiles anything: it only downloads the artifact of the run you
+# point it at and creates the release from it.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build run ID whose artifact should become a release (blank = latest successful 194 build)"
+        type: string
+        required: false
+        default: ""
+      kernel_version:
+        description: "Kernel version of that build"
+        type: choice
+        options:
+          - "6.1.194"
+          - "6.1.193"
+          - "6.1.190"
+        default: "6.1.194"
+      root_variant:
+        description: "Root variant in the artifact name"
+        type: string
+        required: true
+        default: "zephyrsu"
+      lto_mode:
+        description: "LTO mode in the artifact name"
+        type: choice
+        options:
+          - "thin"
+          - "full"
+          - "none"
+        default: "thin"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: promote-artifact-to-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Publish existing artifact as release
+    if: github.repository_owner == 'afarhandanu'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout ZephyrKernel Repository
+        uses: actions/checkout@v4
+      - name: Find the build run and its artifact
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RUN_ID="${{ inputs.run_id }}"
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh run list --repo "${{ github.repository }}" \
+              --workflow "build-zephyr-${{ inputs.kernel_version == '6.1.194' && '194' || inputs.kernel_version == '6.1.193' && '193' || '' }}.yml" \
+              --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "No successful build run found."
+            exit 1
+          fi
+          echo "Using build run $RUN_ID"
+          gh run view "$RUN_ID" --repo "${{ github.repository }}" \
+            --json databaseId,workflowName,conclusion,createdAt,url \
+            --jq '"\(.workflowName) #\(.databaseId) \(.conclusion) \(.createdAt) \(.url)"'
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Download the artifact from that run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p release_assets
+          gh run download "${{ steps.find.outputs.run_id }}" \
+            --repo "${{ github.repository }}" --dir release_assets
+          find release_assets -type f | sort
+          # gh run download nests each artifact in its own folder; flatten zips.
+          find release_assets -mindepth 2 -name '*.zip' -exec mv -t release_assets {} +
+          find release_assets -mindepth 1 -type d -empty -delete
+          ls -la release_assets
+          if [ -z "$(ls release_assets/*.zip 2>/dev/null)" ]; then
+            echo "That run has no zip artifact (expired or never uploaded)."
+            exit 1
+          fi
+      - name: Work out the release tag from the artifact name
+        id: tag
+        run: |
+          set -euo pipefail
+          ZIP=$(ls release_assets/*.zip | head -1)
+          NAME=$(basename "$ZIP" .zip)
+          # Zephyr-GKI-<version>-<variant>-<lto>LTO-<yyyymmdd_hhmm>
+          BUILD_DATE=$(echo "$NAME" | grep -oE '[0-9]{8}_[0-9]{4}$')
+          if [ -z "$BUILD_DATE" ]; then
+            echo "Cannot read a build date from $NAME"
+            exit 1
+          fi
+          TAG="v${{ inputs.kernel_version }}-${BUILD_DATE}-${{ inputs.root_variant }}-${{ inputs.lto_mode }}LTO"
+          echo "Artifact: $NAME"
+          echo "Tag: $TAG"
+          echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Create the release from the existing artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
+          BUILD_DATE="${{ steps.tag.outputs.build_date }}"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, nothing to do."
+            exit 0
+          fi
+          TITLE="⚡ ZephyrKernel GKI ${{ inputs.kernel_version }} (Variants: ${{ inputs.root_variant }} | LTO: ${{ inputs.lto_mode }} | ${BUILD_DATE})"
+          SUSFS_VER=$(curl -fsSL --max-time 5 "https://gitlab.com/simonpunk/susfs4ksu/-/raw/gki-android14-6.1/kernel_patches/include/linux/susfs.h" 2>/dev/null | grep "#define SUSFS_VERSION" | head -1 | cut -d'"' -f2 || echo "v2.4.0")
+          {
+            echo "## ⚡ ZephyrKernel GKI 2.0 — \`android14-11-Zephyr\` (Linux ${{ inputs.kernel_version }} LTS)"
+            echo ""
+            echo "| Property | Value |"
+            echo "| :--- | :--- |"
+            echo "| **Branding** | \`${{ inputs.kernel_version }}-android14-11-Zephyr\` |"
+            echo "| **Builder** | \`kucingbalap1644@ZephyrCI\` |"
+            echo "| **Toolchain** | \`Neutron Clang 24.0.0git + LLD 24.0.0 (ccache enabled)\` |"
+            echo "| **LTO Modes Built** | \`[\"${{ inputs.lto_mode }}\"]\` |"
+            echo "| **Root Variants Built** | \`[\"${{ inputs.root_variant }}\"]\` (synced with SuSFS ${SUSFS_VER}) |"
+            echo "| **CPU Scheduler** | \`EEVDF + BORE v7.0.1 + Reflex v0.4.0 Governor + Schedutil/Workqueue Catch-up\` |"
+            echo "| **I/O Scheduler** | \`ADIOS v3.3.5 (Default over MQ-Deadline) + UFS WriteBooster Catch-up\` |"
+            echo "| **Memory & ZRAM** | \`le9uo v1.15 (MGLRU Off) + LZ4 v1.10.0 NEON + ZSTD v1.5.7 + LZ4KD + Kcompressd v0.5\` |"
+            echo "| **Networking** | \`TCP BBRv3 + FQ Default Pacing (No pfifo) + CAKE + MPTCP (WiFi + Cell) + Built-in USB Gigabit LAN (RTL8152/AX88179) + TTL/HL Bypass\` |"
+            echo "| **Storage & Audio** | \`Native Paragon NTFS3 Full R/W OTG + Bit-Perfect USB DAC Audio + Gamepad Force Feedback\` |"
+            echo "| **Addons & Security** | \`Re:Kernel (Port 22) + RKX v1.6 + NTSYNC (/dev/ntsync) + Droidspaces (SYSVIPC KABI-safe) + BBG\` |"
+            echo ""
+            echo "Promoted from build run ${{ steps.find.outputs.run_id }} without rebuilding."
+            echo ""
+            echo "### 📦 SHA-256 Checksums"
+            echo "\`\`\`text"
+            (cd release_assets && sha256sum *.zip)
+            echo "\`\`\`"
+          } > release_notes.md
+          BUILD_LTOS='["${{ inputs.lto_mode }}"]' \
+          BUILD_VARIANTS='["${{ inputs.root_variant }}"]' \
+          KERNEL_VER="${{ inputs.kernel_version }}" \
+          python3 scripts/generate_release_notes.py --append || true
+          gh release create "$TAG" release_assets/*.zip \
+            --repo "${{ github.repository }}" \
+            --title "$TITLE" \
+            --notes-file release_notes.md \
+            --latest
+          echo "Published $TAG"
