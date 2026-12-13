@@ -81,9 +81,13 @@ jobs:
           gh run download "${{ steps.find.outputs.run_id }}" \
             --repo "${{ github.repository }}" --dir release_assets
           find release_assets -type f | sort
-          # gh run download nests each artifact in its own folder; flatten zips.
-          find release_assets -mindepth 2 -name '*.zip' -exec mv -t release_assets {} +
-          find release_assets -mindepth 1 -type d -empty -delete
+          # gh run download nests each artifact in a folder named after the
+          # artifact, which here is the zip name itself, so move via a temp dir.
+          mkdir -p /tmp/flat
+          find release_assets -mindepth 2 -name '*.zip' -exec mv -t /tmp/flat {} +
+          rm -rf release_assets
+          mkdir -p release_assets
+          mv /tmp/flat/*.zip release_assets/
           ls -la release_assets
           if [ -z "$(ls release_assets/*.zip 2>/dev/null)" ]; then
             echo "That run has no zip artifact (expired or never uploaded)."
