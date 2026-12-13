@@ -139,7 +139,8 @@ jobs:
           set -euo pipefail
           git clone --depth=1 https://github.com/WildKernels/kernel_patches.git wild_patches
           git clone --depth=1 https://github.com/SukiSU-Ultra/SukiSU_patch.git sukisu_patch
-          git clone --depth=1 https://github.com/Andrews571/SAGA-Build.git saga_build
+          # SAGA addon patches are vendored in patches/saga/ (upstream removed
+          # its public kernel/ mirror on 2026-12-11); see patches/saga/README.md.
           cd kernel
           echo "1. Applying SYSVIPC task_struct KABI padding fix (prevents +24 byte shift in task_struct)..."
           patch -p1 < ../wild_patches/common/droidspaces/fix_sysvipc_kabi_6_7_8.patch
@@ -164,7 +165,7 @@ jobs:
           grep -q "custom_module_blacklist" kernel/module/main.c
           echo "4. Applying KABI-compliant TCP BBRv3 congestion control + boot enforcer..."
           patch -p1 --fuzz=3 < ../wild_patches/common/bbrv3/0001-net-tcp-backport-BBRv3-to-android14-6.1.patch
-          python3 ../saga_build/kernel/addons/bbrv3/enforcer.py net/ipv4/tcp_cong.c
+          python3 ../patches/saga/addons/bbrv3/enforcer.py net/ipv4/tcp_cong.c
           echo "5. Applying NTSYNC synchronization primitive driver..."
           patch -p1 < ../wild_patches/common/ntsync/ntsync_base.patch
           patch -p1 < ../wild_patches/common/ntsync/ntsync_compat_android14-6.1.patch
@@ -172,27 +173,27 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/vc-teahouse/Baseband-guard/main/setup.sh" | bash
           sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' security/Kconfig
           echo "7. Applying EEVDF + BORE CPU Scheduler (v7.0.0)..."
-          for p in ../saga_build/kernel/addons/eevdf-bore/patches/[0-9][0-9][0-9][0-9]-*.patch; do
+          for p in ../patches/saga/addons/eevdf-bore/patches/[0-9][0-9][0-9][0-9]-*.patch; do
             patch -p1 --forward < "$p"
           done
           grep -q "pick_eevdf" kernel/sched/fair.c
           grep -q "7.0.0" kernel/sched/bore.c
           echo "8. Applying le9uo Working Set Protection (v1.15)..."
-          patch -p1 --fuzz=3 < ../saga_build/kernel/addons/le9uo/le9uo-android14-6.1-v1.15.patch
+          patch -p1 --fuzz=3 < ../patches/saga/addons/le9uo/le9uo-android14-6.1-v1.15.patch
           echo "9. Applying Kcompressd (v0.5), Schedutil Catch-up, UFS WriteBooster Catch-up, & Workqueue Catch-up..."
-          patch -p1 --fuzz=3 < ../saga_build/kernel/addons/kcompressd/kcompressd-android14-6.1-v0.5.patch
-          patch -p1 --fuzz=3 < ../saga_build/kernel/core/schedutil_catchup/lote6_schedutil.patch
-          patch -p1 --fuzz=3 < ../saga_build/kernel/core/ufs_writebooster_catchup/lote4_ufs_writebooster.patch
-          patch -p1 --fuzz=3 < ../saga_build/kernel/core/workqueue_catchup/lote5_workqueue.patch
+          patch -p1 --fuzz=3 < ../patches/saga/addons/kcompressd/kcompressd-android14-6.1-v0.5.patch
+          patch -p1 --fuzz=3 < ../patches/saga/core/schedutil_catchup/lote6_schedutil.patch
+          patch -p1 --fuzz=3 < ../patches/saga/core/ufs_writebooster_catchup/lote4_ufs_writebooster.patch
+          patch -p1 --fuzz=3 < ../patches/saga/core/workqueue_catchup/lote5_workqueue.patch
           echo "10. Integrating Re:Kernel (Binder/Signal Netlink server)..."
-          python3 ../saga_build/kernel/addons/rekernel/inject.py .
+          python3 ../patches/saga/addons/rekernel/inject.py .
           grep -q "Re:Kernel" drivers/android/binder.c
           grep -q "Re:Kernel" drivers/android/binder_alloc.c
           grep -q "Re:Kernel" kernel/signal.c
           echo "11. Applying LZ4 v1.10.0 (ARM64 NEON) + ZSTD v1.5.7 bump (lz4zstd)..."
           mkdir -p lib/lz4/lz4armv8
           curl -fsSL -o lib/lz4/lz4armv8/lz4armv8.S "https://raw.githubusercontent.com/mrcxlinux/kernel_patches/main/zram/lz4armv8.S"
-          sed -n '/^cat > lib\/lz4\/lz4armv8\/lz4accel.h/,/^LZ4ACCEL_C_EOF$/p' ../saga_build/kernel/addons/lz4zstd/lz4zstd.sh | sh
+          sed -n '/^cat > lib\/lz4\/lz4armv8\/lz4accel.h/,/^LZ4ACCEL_C_EOF$/p' ../patches/saga/addons/lz4zstd/lz4zstd.sh | sh
           curl -fsSL "https://raw.githubusercontent.com/mrcxlinux/kernel_patches/main/zram/001-lz4.patch" | patch -p1 --fuzz=3 --forward --no-backup-if-mismatch || true
           grep -q "LZ4_VERSION_MINOR 10" lib/lz4/lz4.h
           if [ -f lib/lz4/lz4hc.c ] && ! grep -q '#ifndef MIN' lib/lz4/lz4hc.c; then
@@ -230,7 +231,7 @@ jobs:
           patch -p1 --fuzz=3 < ../wild_patches/common/f2fs_enlarge_min_fsync_blocks.patch
           patch -p1 --fuzz=3 < ../wild_patches/common/reduce_gc_thread_sleep_time.patch
           echo "13. Applying ADIOS v3.3.5 I/O Scheduler (enforced over mq-deadline)..."
-          patch -p1 --fuzz=3 < ../saga_build/kernel/addons/adios/adios-android14-6.1-v3.3.5.patch
+          patch -p1 --fuzz=3 < ../patches/saga/addons/adios/adios-android14-6.1-v3.3.5.patch
           patch -p1 --fuzz=3 < ../patches/adios_over_mq_deadline.patch
           grep -q 'ADIOS_VERSION "3.3.' block/adios.c
       - name: "Integrate Root Variant (${{ matrix.variant }}) & SUSFS Patches"
