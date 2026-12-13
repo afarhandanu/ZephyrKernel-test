@@ -1,0 +1,83 @@
+name: Auto release 194 when upstream moved
+
+# The 194 build pulls ZephyrSU, SUSFS, NoMount and a few patch repos at their
+# branch tip, so a release can go stale without this repo changing. This
+# workflow fingerprints those inputs, compares them with the fingerprint of
+# the last published release (release/upstream-fingerprint.txt), and only
+# then triggers a publish build. If nothing moved it does nothing, so a
+# skipped release catches itself up instead of needing a manual rebuild.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build and publish even if upstream did not move"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-release-194
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check upstream inputs
+    if: github.repository_owner == 'afarhandanu'
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - name: Checkout ZephyrKernel Repository
+        uses: actions/checkout@v4
+      - name: Fingerprint upstream inputs
+        run: python3 scripts/upstream_fingerprint.py > /tmp/fingerprint-now.txt && cat /tmp/fingerprint-now.txt
+      - name: Compare with last published release
+        id: compare
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "Forced run."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif [ ! -f release/upstream-fingerprint.txt ]; then
+            echo "No fingerprint recorded yet, treating as changed."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif diff -u release/upstream-fingerprint.txt /tmp/fingerprint-now.txt; then
+            echo "Upstream inputs unchanged since the last release, nothing to do."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Upstream inputs moved, a new release is due."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Remember this fingerprint
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp /tmp/fingerprint-now.txt release/upstream-fingerprint.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release/upstream-fingerprint.txt
+          if git diff --cached --quiet; then
+            echo "Fingerprint already recorded."
+          else
+            git commit -m "release: record upstream fingerprint for the next 194 build"
+            git push
+          fi
+      - name: Trigger publish build
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run build-zephyr-194.yml --ref main \
+            -f root_variant=zephyrsu \
+            -f lto_mode=thin \
+            -f enable_extra_features=true \
+            -f publish_release=true
+          echo "Publish build triggered."
