@@ -1,14 +1,13 @@
-name: Auto release 194 when upstream moved
+name: Release 194 with latest upstream (manual)
 
 # The 194 build pulls ZephyrSU, SUSFS, NoMount and a few patch repos at their
 # branch tip, so a release can go stale without this repo changing. This
 # workflow fingerprints those inputs, compares them with the fingerprint of
 # the last published release (release/upstream-fingerprint.txt), and only
-# then triggers a publish build. If nothing moved it does nothing, so a
-# skipped release catches itself up instead of needing a manual rebuild.
+# then triggers a publish build. Manual only, no schedule: run it when a
+# release was skipped and you want the latest upstream pulled in once,
+# without rebuilding by hand. If nothing moved it does nothing.
 on:
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       force:
