@@ -31,6 +31,13 @@ on:
         type: boolean
         required: true
         default: true
+      memory_mode:
+        description: "Memory reclaim: le9uo (MGLRU off) or mglru (MGLRU v2.1 on, le9uo off)"
+        type: choice
+        options:
+          - "le9uo"
+          - "mglru"
+        default: "le9uo"
       publish_release:
         description: "Automatically publish flashable ZIP(s) to GitHub Releases"
         type: boolean
@@ -194,8 +201,22 @@ jobs:
           grep -q "for_each_process_thread(process, task)" kernel/sched/bore.c
           grep -q "!se->sched_delayed" kernel/sched/fair.c
           grep -q "reweight_task(p, effective_prio_bore(p));" kernel/sched/fair.c
-          echo "8. Applying le9uo Working Set Protection (v1.15)..."
-          patch -p1 --fuzz=3 < ../patches/saga/addons/le9uo/le9uo-android14-6.1-v1.15.patch
+          if [ "${{ inputs.memory_mode }}" = "mglru" ]; then
+            echo "8. Applying MGLRU v2.1 + PSI/rmap backports (le9uo skipped)..."
+            patch -p1 --fuzz=0 < ../patches/saga/addons/mglru/patches/0001-mglru-v2.1-psi-rmap.patch
+            grep -q "saga-mglru" mm/vmscan.c
+          else
+            echo "8. Applying le9uo Working Set Protection (v1.15)..."
+            patch -p1 --fuzz=3 < ../patches/saga/addons/le9uo/le9uo-android14-6.1-v1.15.patch
+          fi
+          echo "8b. Applying util-avg-fix, unicode-fix, zram-ir, pm-wakelock-blocker..."
+          patch -p1 --fuzz=3 < ../patches/saga/addons/util-avg-fix/util-avg-fix-android14-6.1.patch
+          patch -p1 --fuzz=3 < ../wild_patches/common/unicode_bypass_fix_6.1+.patch
+          patch -p1 --fuzz=3 < ../patches/saga/addons/zram-ir/zram-ir-android14-6.1-v1.patch
+          patch -p1 --fuzz=3 < ../patches/saga/addons/pm-wakelock-blocker/pm-wakelock-blocker-android14-6.1.patch
+          grep -q "pm_wakelock_blocker" kernel/power/wakelock.c
+          sed -i -E 's/^([[:space:]]*)strscpy\(zram->compressor, default_compressor, sizeof\(zram->compressor\)\);/\1comp_algorithm_set(zram, ZRAM_PRIMARY_COMP, default_compressor);/' drivers/block/zram/zram_drv.c
+          ! grep -vE '^[[:space:]]*(\*|//|/\*)' drivers/block/zram/zram_drv.c | grep -qE "zram->compressor|zram->comp\b"
           echo "9. Applying Kcompressd (v0.5), Schedutil Catch-up, UFS WriteBooster Catch-up, & Workqueue Catch-up..."
           patch -p1 --fuzz=3 < ../patches/saga/addons/kcompressd/kcompressd-android14-6.1-v0.5.patch
           patch -p1 --fuzz=3 < ../patches/saga/core/schedutil_catchup/lote6_schedutil.patch
@@ -445,11 +466,19 @@ jobs:
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e MQ_IOSCHED_ADIOS
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e MQ_IOSCHED_DEFAULT_ADIOS
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e LRU_GEN
-          ./scripts/config --file arch/arm64/configs/gki_defconfig -d LRU_GEN_ENABLED
-          ./scripts/config --file arch/arm64/configs/gki_defconfig -e WORKINGSET_PROTECTION_ENABLED
-          ./scripts/config --file arch/arm64/configs/gki_defconfig --set-val ANON_MIN_RATIO 5
-          ./scripts/config --file arch/arm64/configs/gki_defconfig --set-val CLEAN_LOW_RATIO 0
-          ./scripts/config --file arch/arm64/configs/gki_defconfig --set-val CLEAN_MIN_RATIO 5
+          ./scripts/config --file arch/arm64/configs/gki_defconfig -e PM_WAKELOCK_BLOCKER
+          ./scripts/config --file arch/arm64/configs/gki_defconfig -e ZRAM_MULTI_COMP
+          ./scripts/config --file arch/arm64/configs/gki_defconfig -e ZRAM_DEF_RECOMP_ZSTD
+          if [ "${{ inputs.memory_mode }}" = "mglru" ]; then
+            ./scripts/config --file arch/arm64/configs/gki_defconfig -e LRU_GEN_ENABLED
+            ./scripts/config --file arch/arm64/configs/gki_defconfig -d WORKINGSET_PROTECTION_ENABLED
+          else
+            ./scripts/config --file arch/arm64/configs/gki_defconfig -d LRU_GEN_ENABLED
+            ./scripts/config --file arch/arm64/configs/gki_defconfig -e WORKINGSET_PROTECTION_ENABLED
+            ./scripts/config --file arch/arm64/configs/gki_defconfig --set-val ANON_MIN_RATIO 5
+            ./scripts/config --file arch/arm64/configs/gki_defconfig --set-val CLEAN_LOW_RATIO 0
+            ./scripts/config --file arch/arm64/configs/gki_defconfig --set-val CLEAN_MIN_RATIO 5
+          fi
 
           # 5. CIFS / SMB3 Native Network Storage Driver & TCP Westwood+
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e DNS_RESOLVER
@@ -583,7 +612,7 @@ jobs:
           cd anykernel
           BUILD_DATE="${{ needs.setup-matrix.outputs.build_date }}"
           KVER=$(make -s -C ../kernel kernelversion 2>/dev/null || echo "6.1.195")
-          ZIP_NAME="Zephyr-GKI-${KVER}-${{ matrix.variant }}-${{ matrix.lto }}LTO-${BUILD_DATE}.zip"
+          ZIP_NAME="Zephyr-GKI-${KVER}-${{ matrix.variant }}-${{ matrix.lto }}LTO-${{ inputs.memory_mode }}-${BUILD_DATE}.zip"
           zip -r9 "../${ZIP_NAME}" * -x .git README.md *placeholder
           echo "ZIP_NAME=${ZIP_NAME}" >> $GITHUB_ENV
       - name: Upload Kernel Artifact (${{ matrix.variant }} - ${{ matrix.lto }}LTO)
@@ -618,8 +647,8 @@ jobs:
             exit 0
           fi
           BUILD_DATE="${{ needs.setup-matrix.outputs.build_date }}"
-          TAG="v6.1.195-${BUILD_DATE}-${{ inputs.root_variant }}-${{ inputs.lto_mode }}LTO"
-          TITLE="⚡ ZephyrKernel GKI 6.1.195 (Variants: ${{ inputs.root_variant }} | LTO: ${{ inputs.lto_mode }} | ${BUILD_DATE})"
+          TAG="v6.1.195-${BUILD_DATE}-${{ inputs.root_variant }}-${{ inputs.lto_mode }}LTO-${{ inputs.memory_mode }}"
+          TITLE="⚡ ZephyrKernel GKI 6.1.195 (Variants: ${{ inputs.root_variant }} | LTO: ${{ inputs.lto_mode }} | ${{ inputs.memory_mode }} | ${BUILD_DATE})"
           SUSFS_VER=$(curl -fsSL --max-time 5 "https://gitlab.com/simonpunk/susfs4ksu/-/raw/gki-android14-6.1/kernel_patches/include/linux/susfs.h" 2>/dev/null | grep "#define SUSFS_VERSION" | head -1 | cut -d'"' -f2 || echo "v2.4.0")
           {
             echo "## ⚡ ZephyrKernel GKI 2.0 — \`android14-11-Zephyr\` (Linux 6.1.195 LTS)"
