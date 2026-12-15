@@ -562,6 +562,10 @@ jobs:
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/anykernel.sh
           sed -i "s/BORE v7.0.0/BORE v7.0.2/g" anykernel/banner anykernel/anykernel.sh
           grep -q "BORE v7.0.2" anykernel/banner && grep -q "BORE v7.0.2" anykernel/anykernel.sh
+          echo "       Reflex v0.4.0 • RKX v1.6 • Kcompressd v0.5 • BBG" >> anykernel/banner
+          sed -i '/LZ4 NEON/a ui_print "  • Reflex v0.4.0 Governor + RKX v1.6 + Kcompressd v0.5"\nui_print "  • BBG + TTL/HL Bypass + CIFS/SMB3 + Gamepad FF"' anykernel/anykernel.sh
+          grep -q "Reflex v0.4.0" anykernel/banner && grep -q "Gamepad FF" anykernel/anykernel.sh
+          sh -n anykernel/anykernel.sh
           # Installer fallback: bake the real release string in, so it never prints 6.1.190 when strings/awk are missing at flash time
           NKV=$(strings kernel/out/arch/arm64/boot/Image | grep -m1 "Linux version " | awk '{print $3}' || true)
           [ -z "$NKV" ] && NKV="${KVER}-android14-11-Zephyr"
