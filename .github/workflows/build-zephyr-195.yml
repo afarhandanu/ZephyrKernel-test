@@ -560,6 +560,8 @@ jobs:
           KVER=$(make -s -C kernel kernelversion 2>/dev/null || echo "6.1.195")
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/banner
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/anykernel.sh
+          sed -i "s/BORE v7.0.0/BORE v7.0.2/g" anykernel/banner anykernel/anykernel.sh
+          grep -q "BORE v7.0.2" anykernel/banner && grep -q "BORE v7.0.2" anykernel/anykernel.sh
           # Installer fallback: bake the real release string in, so it never prints 6.1.190 when strings/awk are missing at flash time
           NKV=$(strings kernel/out/arch/arm64/boot/Image | grep -m1 "Linux version " | awk '{print $3}' || true)
           [ -z "$NKV" ] && NKV="${KVER}-android14-11-Zephyr"
@@ -640,7 +642,7 @@ jobs:
           BUILD_LTOS="${{ needs.setup-matrix.outputs.ltos }}" \
           BUILD_VARIANTS="${{ needs.setup-matrix.outputs.variants }}" \
           KERNEL_VER="6.1.195" \
-          python3 scripts/generate_release_notes.py --append
+          BORE_VER=7.0.2 python3 scripts/generate_release_notes.py --append
 
           gh release create "$TAG" release_assets/*.zip \
             --repo "${{ github.repository }}" \
@@ -672,4 +674,4 @@ jobs:
           LTO_MODE: ${{ inputs.lto_mode }}
           VARIANTS: ${{ inputs.root_variant }}
         run: |
-          python3 scripts/telegram_notify.py
+          BORE_VER=7.0.2 python3 scripts/telegram_notify.py
