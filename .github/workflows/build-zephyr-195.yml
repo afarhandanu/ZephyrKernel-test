@@ -191,7 +191,7 @@ jobs:
           grep -q "rcu_access_pointer(child->real_parent) != parent" kernel/sched/bore.c
           grep -q "for_each_process_thread(process, task)" kernel/sched/bore.c
           grep -q "!se->sched_delayed" kernel/sched/fair.c
-          grep -q "set_load_weight(p, true);" kernel/sched/fair.c
+          grep -q "reweight_task(p, effective_prio_bore(p));" kernel/sched/fair.c
           echo "8. Applying le9uo Working Set Protection (v1.15)..."
           patch -p1 --fuzz=3 < ../patches/saga/addons/le9uo/le9uo-android14-6.1-v1.15.patch
           echo "9. Applying Kcompressd (v0.5), Schedutil Catch-up, UFS WriteBooster Catch-up, & Workqueue Catch-up..."
