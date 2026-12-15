@@ -6,6 +6,7 @@ import json
 import random
 import urllib.request
 import subprocess
+BORE_VER = os.environ.get("BORE_VER", "7.0.0")
 
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
@@ -131,7 +132,7 @@ rich_markdown = f"""<tg-slideshow>
 <summary>Zephyr & Luminaire Tuning</summary>
 
 <table bordered>
-<tr><td>BORE v7.0.0</td></tr>
+<tr><td>BORE v{BORE_VER}</td></tr>
 <tr><td>ADIOS v3.3.5 (Over MQ-Deadline)</td></tr>
 <tr><td>BBRv3 + FQ Default (No pfifo) + CAKE</td></tr>
 <tr><td>MPTCP (WiFi + Cell Aggregation)</td></tr>
@@ -172,7 +173,7 @@ rich_markdown = f"""<tg-slideshow>
 <details>
 <summary>Features & System Tuning</summary>
 
-- BORE (Burst-Oriented Response Enhancer) v7.0.0 (kernel.sched_bore = 1)
+- BORE (Burst-Oriented Response Enhancer) v{BORE_VER} (kernel.sched_bore = 1)
 - ADIOS v3.3.5 Adaptive Deadline I/O Scheduler (enforced over mq-deadline)
 - Power-Efficient Workqueues (CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y)
 - le9uo v1.15 Working Set Protection (MGLRU disabled for MTK stability)

@@ -3,6 +3,7 @@ import os
 import sys
 import glob
 import subprocess
+BORE_VER = os.environ.get("BORE_VER", "7.0.0")
 
 
 def get_susfs_version() -> str:
@@ -67,7 +68,7 @@ def main():
 
 ### ⚡ Performance & CPU Scheduler Enhancements
 
-- **EEVDF + BORE (Burst-Oriented Response Enhancer) v7.0.0:**
+- **EEVDF + BORE (Burst-Oriented Response Enhancer) v{BORE_VER}:**
   - Burst-score algorithm actively detects and prioritizes interactive, touch-driven UI threads (`kernel.sched_bore = 1`).
   - Eliminates UI frame drops, micro-stutters, and improves touchscreen input latency under heavy background load.
 - **ADIOS v3.3.5 I/O Scheduler (Enforced Over `mq-deadline`):**

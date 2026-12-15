@@ -13,6 +13,7 @@ REPO = "https://github.com/afarhandanu/ZephyrKernel-test"
 
 VERSIONS = {
     "6.1.190": {
+        "bore": "7.0.0",
         "workflow_file": "build-zephyr.yml",
         "base": "SAGA `upgrade-190-v2`",
         "tags": "`v6.1-<date>-...`",
@@ -25,6 +26,7 @@ VERSIONS = {
         ),
     },
     "6.1.193": {
+        "bore": "7.0.0",
         "workflow_file": "build-zephyr-193.yml",
         "base": "Luminaire `android14-6.1-lts`",
         "tags": "`v6.1.193-<date>-...`",
@@ -36,6 +38,7 @@ VERSIONS = {
         ),
     },
     "6.1.194": {
+        "bore": "7.0.1",
         "workflow_file": "build-zephyr-194.yml",
         "base": "Luminaire `android14-6.1-lts`",
         "tags": "`v6.1.194-<date>-...`",
@@ -47,6 +50,7 @@ VERSIONS = {
         ),
     },
     "6.1.195": {
+        "bore": "7.0.2",
         "workflow_file": "build-zephyr-195.yml",
         "base": "ZephyrKernel ACK mirror `android14-6.1-lts`",
         "tags": "`v6.1.195-<date>-...`",
@@ -95,6 +99,7 @@ def main():
         ("{{INTRO_BASE}}", v["intro_base"]),
         ("{{WORKFLOW_FILE}}", v["workflow_file"]),
         ("{{KVER}}", args.version),
+        ("{{BORE}}", v["bore"]),
     ):
         if token not in text:
             sys.exit("render_readme: token %s missing from %s" % (token, args.template))
