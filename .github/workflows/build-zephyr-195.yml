@@ -203,8 +203,9 @@ jobs:
           grep -q "reweight_task(p, effective_prio_bore(p));" kernel/sched/fair.c
           if [ "${{ inputs.memory_mode }}" = "mglru" ]; then
             echo "8. Applying MGLRU v2.1 + PSI/rmap backports (le9uo skipped)..."
-            patch -p1 --fuzz=0 < ../patches/saga/addons/mglru/patches/0001-mglru-v2.1-psi-rmap.patch
+            patch -p1 --fuzz=3 < ../patches/saga/addons/mglru/patches/0001-mglru-v2.1-psi-rmap.patch
             grep -q "saga-mglru" mm/vmscan.c
+            grep -q "check_stable_address_space" mm/rmap.c
           else
             echo "8. Applying le9uo Working Set Protection (v1.15)..."
             patch -p1 --fuzz=3 < ../patches/saga/addons/le9uo/le9uo-android14-6.1-v1.15.patch
