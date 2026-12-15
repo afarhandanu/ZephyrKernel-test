@@ -214,7 +214,7 @@ jobs:
           patch -p1 --fuzz=3 < ../wild_patches/common/unicode_bypass_fix_6.1+.patch
           patch -p1 --fuzz=3 < ../patches/saga/addons/zram-ir/zram-ir-android14-6.1-v1.patch
           patch -p1 --fuzz=3 < ../patches/saga/addons/pm-wakelock-blocker/pm-wakelock-blocker-android14-6.1.patch
-          grep -q "pm_wakelock_blocker" kernel/power/wakelock.c
+          grep -q "pm_show_wakelock_blocker" kernel/power/wakelock.c
           sed -i -E 's/^([[:space:]]*)strscpy\(zram->compressor, default_compressor, sizeof\(zram->compressor\)\);/\1comp_algorithm_set(zram, ZRAM_PRIMARY_COMP, default_compressor);/' drivers/block/zram/zram_drv.c
           ! grep -vE '^[[:space:]]*(\*|//|/\*)' drivers/block/zram/zram_drv.c | grep -qE "zram->compressor|zram->comp\b"
           echo "9. Applying Kcompressd (v0.5), Schedutil Catch-up, UFS WriteBooster Catch-up, & Workqueue Catch-up..."
