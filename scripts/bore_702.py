@@ -17,8 +17,9 @@ firelzrd/bore-scheduler 7.0.1 and 7.0.2 (stable) to SAGA's 6.1 layout:
   5. fair.c: no wakeup credit for a delayed entity, and the credit is
      subtracted directly again (7.0.2 dropped 7.0.1's calc_delta_fair
      conversion).
-  6. fair.c: set_load_weight() after reset_task_bore() in
-     switched_to_fair().
+  6. fair.c: reweight after reset_task_bore() in switched_to_fair()
+     (upstream set_load_weight() is static in core.c on 6.1, so the
+     equivalent reweight_task() with the BORE effective prio is used).
 
 The 7.0.2 delayed-dequeue credit guard (!(flags & DEQUEUE_DELAYED))
 is already present in SAGA's patch, so it is only verified.
@@ -141,7 +142,7 @@ edit(FAIR_C,
 """\tattach_task_cfs_rq(p);
 #ifdef CONFIG_SCHED_BORE
 \treset_task_bore(p);
-\tset_load_weight(p, true);
+\treweight_task(p, effective_prio_bore(p));
 #endif
 """)
 
