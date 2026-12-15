@@ -175,6 +175,8 @@ jobs:
           echo "5. Applying NTSYNC synchronization primitive driver..."
           patch -p1 < ../wild_patches/common/ntsync/ntsync_base.patch
           patch -p1 < ../wild_patches/common/ntsync/ntsync_compat_android14-6.1.patch
+          python3 "$GITHUB_WORKSPACE/scripts/ntsync_perms.py"
+          grep -q "ntsync_perm_tries < 60" drivers/misc/ntsync.c
           echo "6. Setting up Baseband Security Guard (BBG)..."
           curl -fsSL "https://raw.githubusercontent.com/vc-teahouse/Baseband-guard/main/setup.sh" | bash
           sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' security/Kconfig
