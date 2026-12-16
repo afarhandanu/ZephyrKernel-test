@@ -175,6 +175,8 @@ jobs:
           if ! grep -q "CONFIG_CRYPTO_LZ4K" crypto/Makefile; then
             sed -i '/obj-$(CONFIG_CRYPTO_LZ4HC) += lz4hc.o/a obj-$(CONFIG_CRYPTO_LZ4K) += lz4k.o\nobj-$(CONFIG_CRYPTO_LZ4KD) += lz4kd.o' crypto/Makefile
           fi
+          python3 "$GITHUB_WORKSPACE/scripts/zram_lz4kd_enforcer.py"
+          grep -q "keeping lz4kd" drivers/block/zram/zram_drv.c
           grep -q "custom_module_blacklist" kernel/module/main.c
           echo "4. Applying KABI-compliant TCP BBRv3 congestion control + boot enforcer..."
           patch -p1 --fuzz=3 < ../wild_patches/common/bbrv3/0001-net-tcp-backport-BBRv3-to-android14-6.1.patch
