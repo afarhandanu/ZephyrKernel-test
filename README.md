@@ -39,9 +39,9 @@
 - **Mainline Catch-up Backports:** Includes `schedutil_catchup`, `workqueue_catchup`, and `ufs_writebooster_catchup` for optimal frequency scaling and UFS storage throughput.
 
 ### 🧠 Memory & Compression Architecture
-- **le9uo Working Set Protection (`v1.15`):** Protects active anonymous and clean file pages (`vm.workingset_protection = 1`, `anon_min_ratio = 5`, `clean_min_ratio = 5`) from premature eviction while keeping MGLRU disabled (`CONFIG_LRU_GEN_ENABLED=n`) to guarantee 100% stability on MediaTek platforms.
+- **Memory Reclaim, Two Variants (`memory_mode`):** `le9uo` build ships le9uo Working Set Protection (`v1.15`, `anon_min_ratio = 5`, `clean_min_ratio = 5`) with MGLRU disabled; `mglru` build ships SAGA MGLRU `v2.1` + PSI/rmap backports, auto-enabling ~90s after boot (past the lockscreen) and ignoring userspace attempts to disable it. Pick per release tag suffix (`-le9uo` / `-mglru`).
 - **LZ4 `v1.10.0` (ARM64 NEON Assembly) + ZSTD `v1.5.7` (Linux 6.15 Backport):** Hardware-accelerated compression/decompression across the kernel.
-- **ZRAM `LZ4K` & `LZ4KD` + `Kcompressd v0.5`:** Built-in ZRAM with `lz4`, `lz4hc`, `lz4k`, `lz4kd`, `zstd`, `lzo-rle`, `deflate` support, paired with `kcompressd` background compression daemon and vendor module conflict bypass.
+- **ZRAM `LZ4K` & `LZ4KD` + `Kcompressd v0.5`:** Built-in ZRAM with `lz4`, `lz4hc`, `lz4k`, `lz4kd`, `zstd`, `lzo-rle`, `deflate` support, paired with `kcompressd` background compression daemon, vendor module conflict bypass, and an `lz4kd` enforcer so vendor init cannot force zram back to plain `lz4`.
 
 ### 🌐 Networking, Audio, Storage, & Tethering
 - **TCP BBRv3 (`bbr3`) + Boot Enforcer:** Google's 3rd-generation BBR congestion control set as default, reinforced by a delayed-work boot enforcer so vendor init scripts cannot revert it to `cubic`.
