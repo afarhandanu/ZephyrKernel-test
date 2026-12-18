@@ -157,6 +157,12 @@ jobs:
           cd kernel
           echo "1. Applying SYSVIPC task_struct KABI padding fix (prevents +24 byte shift in task_struct)..."
           patch -p1 < ../wild_patches/common/droidspaces/fix_sysvipc_kabi_6_7_8.patch
+          echo "1b. Applying Droidspaces anon-dev ordering (devtmpfs high range only; mqueue stays stock)..."
+          patch -p1 < ../wild_patches/common/droidspaces/fix_anon_dev_order_6.1.patch
+          sed -i 's/FS_USERNS_MOUNT | FS_ANON_DEV_HIGH/FS_USERNS_MOUNT/' ipc/mqueue.c
+          grep -q "FS_ANON_DEV_HIGH" drivers/base/devtmpfs.c
+          grep -q "get_anon_bdev_high" fs/super.c
+          ! grep -q "FS_ANON_DEV_HIGH" ipc/mqueue.c
           echo "2. Applying check_version() CRC bypass in kernel/module/version.c..."
           sed -i '/bad_version:/,/^}/ s/return 0;/return 1;/' kernel/module/version.c
           grep -A 5 "bad_version:" kernel/module/version.c | grep -q "return 1;"
@@ -230,11 +236,15 @@ jobs:
           echo "9c. kallsyms: zero pad before the token table (kptools/KPM patch misreads it when the symbol count is a multiple of 8)..."
           sed -i 's|^\toutput_label("kallsyms_token_table");|\tprintf("\\t.byte 0\\n");\n&|' scripts/kallsyms.c
           grep -B1 'output_label("kallsyms_token_table");' scripts/kallsyms.c | grep -q 'byte 0'
-          echo "10. Integrating Re:Kernel (Binder/Signal Netlink server)..."
-          python3 ../patches/saga/addons/rekernel/inject.py .
-          grep -q "Re:Kernel" drivers/android/binder.c
-          grep -q "Re:Kernel" drivers/android/binder_alloc.c
-          grep -q "Re:Kernel" kernel/signal.c
+          echo "10. Integrating Re:Kernel Official v11.7 (Sakion, built-in)..."
+          git clone --depth=1 -b 11.7 https://github.com/Sakion-Team/Re-Kernel.git ../rekernel_src
+          cp -r ../rekernel_src/LKM-Source drivers/rekernel
+          sed -i 's/obj-m := rekernel.o/obj-y := rekernel.o/' drivers/rekernel/Makefile
+          echo 'ccflags-y += -DREKERNEL_VERSION=\"v11.7\"' >> drivers/rekernel/Makefile
+          echo 'obj-y += rekernel/' >> drivers/Makefile
+          grep -q 'obj-y := rekernel.o' drivers/rekernel/Makefile
+          grep -q 'obj-y += rekernel/' drivers/Makefile
+          ! grep -q 'rekernel.h' drivers/android/binder_alloc.c
           echo "10b. Integrating Re:Kernel-X v1.6 (built-in, alongside Re:Kernel)..."
           git clone --depth=1 -b 1.6 https://github.com/myflavor/ReKernel-X.git ../rekernel_x_src
           cp -r ../rekernel_x_src/LKM-Source drivers/rekernel_x
@@ -663,7 +673,7 @@ jobs:
             echo "| **Memory & ZRAM** | \`le9uo v1.15 (MGLRU Off) + LZ4 v1.10.0 NEON + ZSTD v1.5.7 + LZ4KD + Kcompressd v0.5\` |"
             echo "| **Networking** | \`TCP BBRv3 + FQ Default Pacing (No pfifo) + CAKE + MPTCP (WiFi + Cell) + Built-in USB Gigabit LAN (RTL8152/AX88179) + TTL/HL Bypass\` |"
             echo "| **Storage & Audio** | \`Native Paragon NTFS3 Full R/W OTG + Bit-Perfect USB DAC Audio + Gamepad Force Feedback\` |"
-            echo "| **Addons & Security** | \`Re:Kernel (Port 22) + RKX v1.6 + NTSYNC (/dev/ntsync) + Droidspaces (SYSVIPC KABI-safe) + BBG\` |"
+            echo "| **Addons & Security** | \`Re:Kernel Official v11.7 + RKX v1.6 + NTSYNC (/dev/ntsync) + Droidspaces (SYSVIPC KABI-safe) + BBG\` |"
             echo ""
             echo "### 📦 SHA-256 Checksums"
             echo "\`\`\`text"
