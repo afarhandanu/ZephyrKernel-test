@@ -203,6 +203,9 @@ jobs:
           grep -q "7.0.0" kernel/sched/bore.c
           python3 "$GITHUB_WORKSPACE/scripts/bore_701.py"
           python3 "$GITHUB_WORKSPACE/scripts/bore_702.py"
+          python3 "$GITHUB_WORKSPACE/scripts/eevdf_delayed_fix.py"
+          grep -q "migration_type != migrate_load" kernel/sched/fair.c
+          grep -q "sched_delayed never outlives" kernel/sched/fair.c
           grep -q 'SCHED_BORE_VERSION  "7.0.2"' include/linux/sched/bore.h
           grep -q "list_for_each_entry_rcu(child, &p->children, sibling)" kernel/sched/bore.c
           grep -q "rcu_access_pointer(child->real_parent) != parent" kernel/sched/bore.c
