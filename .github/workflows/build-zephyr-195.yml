@@ -39,13 +39,14 @@ on:
           - "mglru"
         default: "le9uo"
       sched_mode:
-        description: "Scheduler: eevdf-fix2 (proper fix) / delay-off (EEVDF, delay dequeue off) / cfs-bore (CFS+BORE 7.0.1 ala Lumi)"
+        description: "Scheduler: eevdf-fix3 (delayed ON, proper fix) / eevdf-fix2 / delay-off / cfs-bore (CFS+BORE 7.0.1 ala Lumi)"
         type: choice
         options:
+          - "eevdf-fix3"
           - "eevdf-fix2"
           - "delay-off"
           - "cfs-bore"
-        default: "eevdf-fix2"
+        default: "eevdf-fix3"
       publish_release:
         description: "Automatically publish flashable ZIP(s) to GitHub Releases"
         type: boolean
@@ -233,6 +234,11 @@ jobs:
               grep -q "sched_delayed never outlives" kernel/sched/fair.c
             else
               python3 "$GITHUB_WORKSPACE/scripts/eevdf_delayed_fix2.py"
+              if [ "$SCHED_MODE" = "eevdf-fix3" ]; then
+                python3 "$GITHUB_WORKSPACE/scripts/eevdf_delayed_fix3.py"
+                grep -q "Terminal dequeue: finish delayed" kernel/sched/fair.c
+                grep -q "se && se->sched_delayed" kernel/sched/fair.c
+              fi
               grep -q "sysctl_sched_delay_dequeue __read_mostly = 1;" kernel/sched/fair.c
             fi
             grep -q "migration_type != migrate_load" kernel/sched/fair.c
@@ -634,7 +640,7 @@ jobs:
           KVER=$(make -s -C kernel kernelversion 2>/dev/null || echo "6.1.195")
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/banner
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/anykernel.sh
-          if [ "${{ inputs.sched_mode }}" = "cfs-bore" ]; then BORE_LABEL="BORE v7.0.1 CFS"; elif [ "${{ inputs.sched_mode }}" = "delay-off" ]; then BORE_LABEL="BORE v7.0.2 delay-off"; else BORE_LABEL="BORE v7.0.2 EEVDF-fix2"; fi
+          if [ "${{ inputs.sched_mode }}" = "cfs-bore" ]; then BORE_LABEL="BORE v7.0.1 CFS"; elif [ "${{ inputs.sched_mode }}" = "delay-off" ]; then BORE_LABEL="BORE v7.0.2 delay-off"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix3" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix3"; else BORE_LABEL="BORE v7.0.2 EEVDF-fix2"; fi
           sed -i "s/BORE v7.0.0/${BORE_LABEL}/g" anykernel/banner anykernel/anykernel.sh
           grep -q "${BORE_LABEL}" anykernel/banner && grep -q "${BORE_LABEL}" anykernel/anykernel.sh
           echo "       Reflex v0.4.0 • RKX v1.6 • Kcompressd v0.5 • BBG" >> anykernel/banner
