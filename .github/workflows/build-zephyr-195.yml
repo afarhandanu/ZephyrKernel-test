@@ -38,6 +38,14 @@ on:
           - "le9uo"
           - "mglru"
         default: "le9uo"
+      sched_mode:
+        description: "Scheduler: eevdf-fix2 (proper fix) / delay-off (EEVDF, delay dequeue off) / cfs-bore (CFS+BORE 7.0.1 ala Lumi)"
+        type: choice
+        options:
+          - "eevdf-fix2"
+          - "delay-off"
+          - "cfs-bore"
+        default: "eevdf-fix2"
       publish_release:
         description: "Automatically publish flashable ZIP(s) to GitHub Releases"
         type: boolean
@@ -195,23 +203,47 @@ jobs:
           echo "6. Setting up Baseband Security Guard (BBG)..."
           curl -fsSL "https://raw.githubusercontent.com/vc-teahouse/Baseband-guard/main/setup.sh" | bash
           sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' security/Kconfig
-          echo "7. Applying EEVDF + BORE CPU Scheduler (v7.0.0 base, then 7.0.1 and 7.0.2 updates)..."
-          for p in ../patches/saga/addons/eevdf-bore/patches/[0-9][0-9][0-9][0-9]-*.patch; do
-            patch -p1 --forward < "$p"
-          done
-          grep -q "pick_eevdf" kernel/sched/fair.c
-          grep -q "7.0.0" kernel/sched/bore.c
-          python3 "$GITHUB_WORKSPACE/scripts/bore_701.py"
-          python3 "$GITHUB_WORKSPACE/scripts/bore_702.py"
-          python3 "$GITHUB_WORKSPACE/scripts/eevdf_delayed_fix.py"
-          grep -q "migration_type != migrate_load" kernel/sched/fair.c
-          grep -q "sched_delayed never outlives" kernel/sched/fair.c
-          grep -q 'SCHED_BORE_VERSION  "7.0.2"' include/linux/sched/bore.h
-          grep -q "list_for_each_entry_rcu(child, &p->children, sibling)" kernel/sched/bore.c
-          grep -q "rcu_access_pointer(child->real_parent) != parent" kernel/sched/bore.c
-          grep -q "for_each_process_thread(process, task)" kernel/sched/bore.c
-          grep -q "!se->sched_delayed" kernel/sched/fair.c
-          grep -q "reweight_task(p, effective_prio_bore(p));" kernel/sched/fair.c
+          SCHED_MODE="${{ inputs.sched_mode }}"
+          if [ "$SCHED_MODE" = "cfs-bore" ]; then
+            echo "7. Applying CFS + BORE v7.0.1 (Luminaire, discriminator No.3)..."
+            curl -fsSL -o ../bore-v7.0.1.patch "https://raw.githubusercontent.com/dikafarabian/workbench/524e018b6865dab53af855f83e684a7d58fc0ff0/kernel/patches/bore/bore-v7.0.1.patch"
+            echo "dbb6597f87bb79c1283e81daf33171bdaba4b89214ef3efd26a409846b16a1fc  ../bore-v7.0.1.patch" | sha256sum -c -
+            patch -p1 --forward --fuzz=3 < ../bore-v7.0.1.patch
+            grep -q 'SCHED_BORE_VERSION  "7.0.1"' include/linux/sched/bore.h
+            grep -q "list_for_each_entry_rcu(child, &p->children, sibling)" kernel/sched/bore.c
+            grep -q "bore_reciprocal_lut\[0\] = 0;" kernel/sched/bore.c
+            grep -q "restart_burst_bore(p);" kernel/sched/fair.c
+            grep -q "update_curr_bore(curtask, delta_exec);" kernel/sched/fair.c
+            ! grep -q "pick_eevdf" kernel/sched/fair.c
+            ! grep -q "sched_delayed" kernel/sched/fair.c
+          else
+            echo "7. Applying EEVDF + BORE CPU Scheduler (v7.0.0 base, then 7.0.1 and 7.0.2 updates)..."
+            for p in ../patches/saga/addons/eevdf-bore/patches/[0-9][0-9][0-9][0-9]-*.patch; do
+              patch -p1 --forward < "$p"
+            done
+            grep -q "pick_eevdf" kernel/sched/fair.c
+            grep -q "7.0.0" kernel/sched/bore.c
+            python3 "$GITHUB_WORKSPACE/scripts/bore_701.py"
+            python3 "$GITHUB_WORKSPACE/scripts/bore_702.py"
+            if [ "$SCHED_MODE" = "delay-off" ]; then
+              python3 "$GITHUB_WORKSPACE/scripts/eevdf_delayed_fix.py"
+              echo "7b. DELAY_DEQUEUE default OFF (discriminator No.1)..."
+              python3 "$GITHUB_WORKSPACE/scripts/eevdf_delay_off.py"
+              grep -q "sysctl_sched_delay_dequeue __read_mostly = 0;" kernel/sched/fair.c
+              grep -q "sched_delayed never outlives" kernel/sched/fair.c
+            else
+              python3 "$GITHUB_WORKSPACE/scripts/eevdf_delayed_fix2.py"
+              grep -q "sysctl_sched_delay_dequeue __read_mostly = 1;" kernel/sched/fair.c
+            fi
+            grep -q "migration_type != migrate_load" kernel/sched/fair.c
+            grep -q 'SCHED_BORE_VERSION  "7.0.2"' include/linux/sched/bore.h
+            grep -q "list_for_each_entry_rcu(child, &p->children, sibling)" kernel/sched/bore.c
+            grep -q "rcu_access_pointer(child->real_parent) != parent" kernel/sched/bore.c
+            grep -q "for_each_process_thread(process, task)" kernel/sched/bore.c
+            grep -q "!se->sched_delayed" kernel/sched/fair.c
+            grep -q "reweight_task(p, effective_prio_bore(p));" kernel/sched/fair.c
+          fi
+          grep -q "^config SCHED_BORE" init/Kconfig
           if [ "${{ inputs.memory_mode }}" = "mglru" ]; then
             echo "8. Applying MGLRU v2.1 + PSI/rmap backports (le9uo skipped)..."
             patch -p1 --fuzz=3 < ../patches/saga/addons/mglru/patches/0001-mglru-v2.1-psi-rmap.patch
@@ -602,8 +634,9 @@ jobs:
           KVER=$(make -s -C kernel kernelversion 2>/dev/null || echo "6.1.195")
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/banner
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/anykernel.sh
-          sed -i "s/BORE v7.0.0/BORE v7.0.2/g" anykernel/banner anykernel/anykernel.sh
-          grep -q "BORE v7.0.2" anykernel/banner && grep -q "BORE v7.0.2" anykernel/anykernel.sh
+          if [ "${{ inputs.sched_mode }}" = "cfs-bore" ]; then BORE_LABEL="BORE v7.0.1 CFS"; elif [ "${{ inputs.sched_mode }}" = "delay-off" ]; then BORE_LABEL="BORE v7.0.2 delay-off"; else BORE_LABEL="BORE v7.0.2 EEVDF-fix2"; fi
+          sed -i "s/BORE v7.0.0/${BORE_LABEL}/g" anykernel/banner anykernel/anykernel.sh
+          grep -q "${BORE_LABEL}" anykernel/banner && grep -q "${BORE_LABEL}" anykernel/anykernel.sh
           echo "       Reflex v0.4.0 • RKX v1.6 • Kcompressd v0.5 • BBG" >> anykernel/banner
           sed -i '/LZ4 NEON/a ui_print "  • Reflex v0.4.0 Governor + RKX v1.6 + Kcompressd v0.5"\nui_print "  • BBG + TTL/HL Bypass + CIFS/SMB3 + Gamepad FF"' anykernel/anykernel.sh
           grep -q "Reflex v0.4.0" anykernel/banner && grep -q "Gamepad FF" anykernel/anykernel.sh
@@ -623,7 +656,7 @@ jobs:
           cd anykernel
           BUILD_DATE="${{ needs.setup-matrix.outputs.build_date }}"
           KVER=$(make -s -C ../kernel kernelversion 2>/dev/null || echo "6.1.195")
-          ZIP_NAME="Zephyr-GKI-${KVER}-${{ matrix.variant }}-${{ matrix.lto }}LTO-${{ inputs.memory_mode }}-${BUILD_DATE}.zip"
+          ZIP_NAME="Zephyr-GKI-${KVER}-${{ matrix.variant }}-${{ matrix.lto }}LTO-${{ inputs.memory_mode }}-${{ inputs.sched_mode }}-${BUILD_DATE}.zip"
           zip -r9 "../${ZIP_NAME}" * -x .git README.md *placeholder
           echo "ZIP_NAME=${ZIP_NAME}" >> $GITHUB_ENV
       - name: Upload Kernel Artifact (${{ matrix.variant }} - ${{ matrix.lto }}LTO)
@@ -658,8 +691,8 @@ jobs:
             exit 0
           fi
           BUILD_DATE="${{ needs.setup-matrix.outputs.build_date }}"
-          TAG="v6.1.195-${BUILD_DATE}-${{ inputs.root_variant }}-${{ inputs.lto_mode }}LTO-${{ inputs.memory_mode }}"
-          TITLE="⚡ ZephyrKernel GKI 6.1.195 (Variants: ${{ inputs.root_variant }} | LTO: ${{ inputs.lto_mode }} | ${{ inputs.memory_mode }} | ${BUILD_DATE})"
+          TAG="v6.1.195-${BUILD_DATE}-${{ inputs.root_variant }}-${{ inputs.lto_mode }}LTO-${{ inputs.memory_mode }}-${{ inputs.sched_mode }}"
+          TITLE="⚡ ZephyrKernel GKI 6.1.195 (Variants: ${{ inputs.root_variant }} | LTO: ${{ inputs.lto_mode }} | ${{ inputs.memory_mode }} | ${{ inputs.sched_mode }} | ${BUILD_DATE})"
           SUSFS_VER=$(curl -fsSL --max-time 5 "https://gitlab.com/simonpunk/susfs4ksu/-/raw/gki-android14-6.1/kernel_patches/include/linux/susfs.h" 2>/dev/null | grep "#define SUSFS_VERSION" | head -1 | cut -d'"' -f2 || echo "v2.4.0")
           {
             echo "## ⚡ ZephyrKernel GKI 2.0 — \`android14-11-Zephyr\` (Linux 6.1.195 LTS)"
@@ -671,7 +704,7 @@ jobs:
             echo "| **Toolchain** | \`Neutron Clang 24.0.0git + LLD 24.0.0 (ccache enabled)\` |"
             echo "| **LTO Modes Built** | \`${{ needs.setup-matrix.outputs.ltos }}\` |"
             echo "| **Root Variants Built** | \`${{ needs.setup-matrix.outputs.variants }}\` (synced with SuSFS ${SUSFS_VER}) |"
-            echo "| **CPU Scheduler** | \`EEVDF + BORE v7.0.2 + Reflex v0.4.0 Governor + Schedutil/Workqueue Catch-up\` |"
+            echo "| **CPU Scheduler** | \`${{ inputs.sched_mode }} + Reflex v0.4.0 Governor + Schedutil/Workqueue Catch-up\` |"
             echo "| **I/O Scheduler** | \`ADIOS v3.3.5 (Default over MQ-Deadline) + UFS WriteBooster Catch-up\` |"
             echo "| **Memory & ZRAM** | \`le9uo v1.15 (MGLRU Off) + LZ4 v1.10.0 NEON + ZSTD v1.5.7 + LZ4KD + Kcompressd v0.5\` |"
             echo "| **Networking** | \`TCP BBRv3 + FQ Default Pacing (No pfifo) + CAKE + MPTCP (WiFi + Cell) + Built-in USB Gigabit LAN (RTL8152/AX88179) + TTL/HL Bypass\` |"
