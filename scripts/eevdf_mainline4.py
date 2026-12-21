@@ -22,7 +22,7 @@ converged on vendor-shaped paths mainline does not have:
 2. enqueue_task_fair: a non-WAKEUP enqueue of an on-rq delayed
    task (activate_task / vendor migrate detach) fell into the
    hierarchy loops: requeue at the leaf break, then the second
-   loop double-counted h_nr_*/add_nr_running (leak).  Fix:
+   loop double-counted h_nr counters/add_nr_running (leak).  Fix:
    on_rq && delayed with ANY flags is a requeue + return.
    R + delayed transit enqueue was counted not-runnable
    (h_nr_runnable = 0, quiet, no kick): a TASK_RUNNING delayed
@@ -196,7 +196,7 @@ edit(FAIR_C,
 \t * eevdf-mainline3: wakeup of a queued delayed task is a
 \t * requeue, never a second hierarchy enqueue (double count).
 \t * eevdf-mainline4: same for ANY flags (activate_task /
-\t * vendor migrate detach leaked h_nr_*/nr_running).
+\t * vendor migrate detach leaked h_nr counters/nr_running).
 \t */
 \tif (se->on_rq && se->sched_delayed) {
 \t\tWARN_ONCE(1, "eevdf-mainline4: enqueue on-rq delayed %s flags=%#x, requeue\\n",
