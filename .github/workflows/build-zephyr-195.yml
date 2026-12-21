@@ -304,6 +304,8 @@ jobs:
                               python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline9.py"
                               grep -q "eevdf-mainline9: a task in an RCU read-side" kernel/sched/fair.c
                               grep -q "rcu_blocked_node" kernel/sched/fair.c
+                              grep -q "eevdf-mainline9: RCU guard hit" kernel/sched/fair.c
+                              grep -q "#ifdef CONFIG_PREEMPT_RCU" kernel/sched/fair.c
                             fi
                           fi
                         fi
