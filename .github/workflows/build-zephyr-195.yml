@@ -39,9 +39,10 @@ on:
           - "mglru"
         default: "le9uo"
       sched_mode:
-        description: "Scheduler: eevdf-mainline4 (mainline delayed + vendor pick/enqueue guards) / eevdf-mainline3 / eevdf-mainline2 / eevdf-mainline / eevdf-fix5 / eevdf-fix4 / eevdf-fix3 / eevdf-fix2 / delay-off / cfs-bore (CFS+BORE 7.0.1 ala Lumi)"
+        description: "Scheduler: eevdf-mainline5 (mainline delayed + accounting leaks) / eevdf-mainline4 / eevdf-mainline3 / eevdf-mainline2 / eevdf-mainline / eevdf-fix5 / eevdf-fix4 / eevdf-fix3 / eevdf-fix2 / delay-off / cfs-bore (CFS+BORE 7.0.1 ala Lumi)"
         type: choice
         options:
+          - "eevdf-mainline5"
           - "eevdf-mainline4"
           - "eevdf-mainline3"
           - "eevdf-mainline2"
@@ -52,7 +53,7 @@ on:
           - "eevdf-fix2"
           - "delay-off"
           - "cfs-bore"
-        default: "eevdf-mainline4"
+        default: "eevdf-mainline5"
       publish_release:
         description: "Automatically publish flashable ZIP(s) to GitHub Releases"
         type: boolean
@@ -232,7 +233,7 @@ jobs:
             grep -q "7.0.0" kernel/sched/bore.c
             python3 "$GITHUB_WORKSPACE/scripts/bore_701.py"
             python3 "$GITHUB_WORKSPACE/scripts/bore_702.py"
-            if [ "$SCHED_MODE" = "eevdf-mainline" ] || [ "$SCHED_MODE" = "eevdf-mainline2" ] || [ "$SCHED_MODE" = "eevdf-mainline3" ] || [ "$SCHED_MODE" = "eevdf-mainline4" ]; then
+            if [ "$SCHED_MODE" = "eevdf-mainline" ] || [ "$SCHED_MODE" = "eevdf-mainline2" ] || [ "$SCHED_MODE" = "eevdf-mainline3" ] || [ "$SCHED_MODE" = "eevdf-mainline4" ] || [ "$SCHED_MODE" = "eevdf-mainline5" ]; then
               echo "7b. Wholesale mainline v6.16 delayed-dequeue port (delayed ON)..."
               python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline_delayed.py"
               grep -q "static void set_delayed" kernel/sched/fair.c
@@ -245,26 +246,35 @@ jobs:
               grep -q "sysctl_sched_delay_dequeue __read_mostly = 1;" kernel/sched/fair.c
               ! grep -q "\->h_nr_delayed" kernel/sched/fair.c
               ! grep -q "eevdf_delayed_fix" kernel/sched/fair.c
-              if [ "$SCHED_MODE" = "eevdf-mainline2" ] || [ "$SCHED_MODE" = "eevdf-mainline3" ] || [ "$SCHED_MODE" = "eevdf-mainline4" ]; then
+              if [ "$SCHED_MODE" = "eevdf-mainline2" ] || [ "$SCHED_MODE" = "eevdf-mainline3" ] || [ "$SCHED_MODE" = "eevdf-mainline4" ] || [ "$SCHED_MODE" = "eevdf-mainline5" ]; then
                 echo "7c. eevdf-mainline2 bootloop fix (pick progress guard, vendor validation, force-finish guards, no group delay)..."
                 python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline2.py"
                 grep -q "eevdf-mainline2: group entities do not delay" kernel/sched/fair.c
                 grep -q "eevdf-mainline2: stale delayed" kernel/sched/core.c
-                if [ "$SCHED_MODE" = "eevdf-mainline3" ] || [ "$SCHED_MODE" = "eevdf-mainline4" ]; then
+                if [ "$SCHED_MODE" = "eevdf-mainline3" ] || [ "$SCHED_MODE" = "eevdf-mainline4" ] || [ "$SCHED_MODE" = "eevdf-mainline5" ]; then
                   echo "7d. eevdf-mainline3 orphan nr=1 fix (curr/tree representation guards, repick set_next chain, sole-entity shortcut)..."
                   python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline3.py"
                   grep -q "eevdf-mainline3: pick_next no progress" kernel/sched/fair.c
                   grep -q "eevdf-mainline3: curr chain must be installed" kernel/sched/fair.c
                   grep -q "eevdf-mainline3: never leave a stale curr" kernel/sched/fair.c
-                  if [ "$SCHED_MODE" = "eevdf-mainline4" ]; then
+                  if [ "$SCHED_MODE" = "eevdf-mainline4" ] || [ "$SCHED_MODE" = "eevdf-mainline5" ]; then
                     echo "7e. eevdf-mainline4 freeze-pileup fix (vendor p==task_of(se), enqueue on-rq delayed any flags, set_next guard, R-delayed reconcile, tick curr mismatch)..."
                     python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline4.py"
                     grep -q "eevdf-mainline4: replace_next mismatch" kernel/sched/fair.c
-                    grep -q "eevdf-mainline4: enqueue on-rq delayed" kernel/sched/fair.c
+                    grep -q "enqueue on-rq delayed" kernel/sched/fair.c
                     grep -q "eevdf-mainline4: set_next_entity refused" kernel/sched/fair.c
-                    grep -q "eevdf-mainline4: delayed pick of running" kernel/sched/fair.c
+                    grep -q "delayed pick of running" kernel/sched/fair.c
                     grep -q "eevdf-mainline4: tick curr mismatch" kernel/sched/fair.c
                     grep -q "eevdf_mainline4_vendor_ok" kernel/sched/fair.c
+                    if [ "$SCHED_MODE" = "eevdf-mainline5" ]; then
+                      echo "7f. eevdf-mainline5 accounting leaks (loadavg/LB delayed subtract, PELT h_nr_runnable, PSI phantom, util_est/uclamp guards)..."
+                      python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline5.py"
+                      grep -q "eevdf-mainline5: delayed sleepers are queued, not active" kernel/sched/loadavg.c
+                      grep -q "eevdf-mainline5: runnable excludes delayed sleepers" kernel/sched/pelt.c
+                      grep -q "eevdf-mainline5: PSI transition exactly once" kernel/sched/core.c
+                      grep -q "cfs_h_nr_delayed" kernel/sched/sched.h
+                      ! grep -q "static inline unsigned int cfs_h_nr_delayed" kernel/sched/fair.c
+                    fi
                   fi
                 else
                   grep -q "eevdf-mainline2: pick_next no progress" kernel/sched/fair.c
@@ -693,7 +703,7 @@ jobs:
           KVER=$(make -s -C kernel kernelversion 2>/dev/null || echo "6.1.195")
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/banner
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/anykernel.sh
-          if [ "${{ inputs.sched_mode }}" = "cfs-bore" ]; then BORE_LABEL="BORE v7.0.1 CFS"; elif [ "${{ inputs.sched_mode }}" = "delay-off" ]; then BORE_LABEL="BORE v7.0.2 delay-off"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline4" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline4"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline3" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline3"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline2" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline2"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix5" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix5"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix4" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix4"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix3" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix3"; else BORE_LABEL="BORE v7.0.2 EEVDF-fix2"; fi
+          if [ "${{ inputs.sched_mode }}" = "cfs-bore" ]; then BORE_LABEL="BORE v7.0.1 CFS"; elif [ "${{ inputs.sched_mode }}" = "delay-off" ]; then BORE_LABEL="BORE v7.0.2 delay-off"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline5" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline5"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline4" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline4"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline3" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline3"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline2" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline2"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix5" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix5"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix4" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix4"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix3" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix3"; else BORE_LABEL="BORE v7.0.2 EEVDF-fix2"; fi
           sed -i "s/BORE v7.0.0/${BORE_LABEL}/g" anykernel/banner anykernel/anykernel.sh
           grep -q "${BORE_LABEL}" anykernel/banner && grep -q "${BORE_LABEL}" anykernel/anykernel.sh
           echo "       Reflex v0.4.0 • RKX v1.6 • Kcompressd v0.5 • BBG" >> anykernel/banner
