@@ -120,33 +120,32 @@ edit(FAIR_C,
 \t\tfinish_delayed_dequeue_entity(se);
 
 \t/* eevdf-mainline3: never leave a stale curr behind. */
-\tif (cfs_rq->curr == se)
+\tif (cfs_rq->curr == se && !(flags & DEQUEUE_SAVE))
 \t\tcfs_rq->curr = NULL;
 """)
 
-# 3. set_next_entity: erase only when se is in the tree.
+# 3. set_next_entity: curr==se early return (double rb_erase of a
+# detached node corrupts the timeline), recover curr overwrite.
 edit(FAIR_C,
-"""\t/* 'current' is not kept within the tree. */
-\tif (se->on_rq) {
-\t\t/*
-\t\t * Any task has to be enqueued before it get to execute on
-\t\t * a CPU. So account for the time it spent waiting on the
-\t\t * runqueue.
-\t\t */
-\t\tupdate_stats_wait_end_fair(cfs_rq, se);
-\t\t__dequeue_entity(cfs_rq, se);
+"""void set_next_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
+{
+\t/* eevdf-mainline2: orphan-curr detector. */
+\tSCHED_WARN_ON(cfs_rq->curr && cfs_rq->curr != se);
+\tclear_buddies(cfs_rq, se);
 """,
-"""\t/* 'current' is not kept within the tree. */
-\tif (se->on_rq) {
-\t\t/*
-\t\t * Any task has to be enqueued before it get to execute on
-\t\t * a CPU. So account for the time it spent waiting on the
-\t\t * runqueue.
-\t\t */
-\t\tupdate_stats_wait_end_fair(cfs_rq, se);
-\t\t/* eevdf-mainline3: se == curr is already out of tree. */
-\t\tif (se != cfs_rq->curr)
-\t\t\t__dequeue_entity(cfs_rq, se);
+"""void set_next_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
+{
+\t/* eevdf-mainline2: orphan-curr detector. */
+\tSCHED_WARN_ON(cfs_rq->curr && cfs_rq->curr != se);
+\tclear_buddies(cfs_rq, se);
+
+\t/* eevdf-mainline3: already curr, already out of tree. */
+\tif (cfs_rq->curr == se)
+\t\treturn;
+
+\t/* eevdf-mainline3: never orphan a live curr by overwriting. */
+\tif (cfs_rq->curr && cfs_rq->curr->on_rq)
+\t\t__enqueue_entity(cfs_rq, cfs_rq->curr);
 """)
 
 # 2b. put_prev_entity: only curr goes back into the tree.
