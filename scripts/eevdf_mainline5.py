@@ -270,8 +270,17 @@ edit(CORE_C,
 \t\treturn;
 """)
 edit(CORE_C,
-"""\tbool quiet = p->se.sched_delayed && !(flags & ENQUEUE_DELAYED) &&
-\t\t     !((flags & ENQUEUE_WAKEUP) && !p->se.on_rq);
+"""\tbool quiet;
+
+\t/* eevdf-mainline2: delayed flag on a non-fair task is stale. */
+\tif (p->se.sched_delayed && p->sched_class != &fair_sched_class &&
+\t    !p->se.on_rq) {
+\t\tWARN_ONCE(1, "eevdf-mainline2: stale delayed on %s enqueue\\n",
+\t\t\t  p->comm);
+\t\tp->se.sched_delayed = 0;
+\t}
+\tquiet = p->se.sched_delayed && !(flags & ENQUEUE_DELAYED) &&
+\t\t!((flags & ENQUEUE_WAKEUP) && !p->se.on_rq);
 
 \tif (!(flags & ENQUEUE_NOCLOCK))
 \t\tupdate_rq_clock(rq);
@@ -281,13 +290,22 @@ edit(CORE_C,
 \t\tpsi_enqueue(p, flags & ENQUEUE_WAKEUP);
 \t}
 """,
-"""\tbool was_delayed = p->se.sched_delayed;
+"""\tbool quiet;
+
+\t/* eevdf-mainline2: delayed flag on a non-fair task is stale. */
+\tif (p->se.sched_delayed && p->sched_class != &fair_sched_class &&
+\t    !p->se.on_rq) {
+\t\tWARN_ONCE(1, "eevdf-mainline2: stale delayed on %s enqueue\\n",
+\t\t\t  p->comm);
+\t\tp->se.sched_delayed = 0;
+\t}
+\tbool was_delayed = p->se.sched_delayed;
 \tbool delayed_wakeup = was_delayed &&
 \t\t((flags & (ENQUEUE_DELAYED | ENQUEUE_WAKEUP)) ||
 \t\t READ_ONCE(p->__state) == TASK_RUNNING);
 \tbool double_enqueue = p->se.on_rq && !was_delayed &&
 \t\t\t      !(flags & ENQUEUE_RESTORE);
-\tbool quiet = double_enqueue ||
+\tquiet = double_enqueue ||
 \t\t     (was_delayed && !(flags & ENQUEUE_DELAYED) &&
 \t\t      !((flags & ENQUEUE_WAKEUP) && !p->se.on_rq));
 
