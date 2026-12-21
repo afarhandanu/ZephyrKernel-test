@@ -174,7 +174,8 @@ again:
 \tif (p) {
 \t\tstruct sched_entity *pse;
 
-\t\tfor_each_sched_entity(pse = &p->se) {
+\t\tpse = &p->se;
+\t\tfor_each_sched_entity(pse) {
 \t\t\tif (pse->sched_delayed) {
 \t\t\t\tp = NULL;
 \t\t\t\tbreak;
