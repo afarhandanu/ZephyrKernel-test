@@ -133,7 +133,10 @@ edit(FAIR_C,
  * nr_delayed/h_nr_delayed accounting (fix5).  Hierarchy walks
  * stop at a throttled cfs_rq: ancestors above a throttle already
  * had the counts subtracted by throttle_cfs_rq().
+ * cfs_rq_throttled() is defined further down fair.c.
  */
+static inline int cfs_rq_throttled(struct cfs_rq *cfs_rq);
+
 static void delayed_hierarchy_add(struct sched_entity *se, int delta)
 {
 \tfor_each_sched_entity(se) {
