@@ -613,7 +613,7 @@ jobs:
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e SND_USB_AUDIO
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e SND_USB_AUDIO_USE_MEDIA_CONTROLLER
 
-          # 4. BORE CPU Scheduler, ADIOS v3.3.5 I/O Scheduler & le9uo Working Set Protection (MGLRU disabled for MediaTek stability)
+          # 4. BORE CPU Scheduler, ADIOS v3.3.5 I/O Scheduler & memory mode (mglru: MGLRU v2.1 on, le9uo off; le9uo: Working Set Protection on, MGLRU off)
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e SCHED_BORE
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e CPU_FREQ_GOV_REFLEX
           ./scripts/config --file arch/arm64/configs/gki_defconfig -e MQ_IOSCHED_ADIOS
