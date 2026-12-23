@@ -229,7 +229,7 @@ jobs:
             ! grep -q "pick_eevdf" kernel/sched/fair.c
             ! grep -q "sched_delayed" kernel/sched/fair.c
           else
-            echo "7. Applying EEVDF + BORE CPU Scheduler (v7.0.0 base, then 7.0.1, 7.0.2 and 7.0.4 updates)..."
+            echo "7. Applying EEVDF + BORE CPU Scheduler (v7.0.0 base, then 7.0.1 and 7.0.2 updates)..."
             for p in ../patches/saga/addons/eevdf-bore/patches/[0-9][0-9][0-9][0-9]-*.patch; do
               patch -p1 --forward < "$p"
             done
@@ -237,7 +237,6 @@ jobs:
             grep -q "7.0.0" kernel/sched/bore.c
             python3 "$GITHUB_WORKSPACE/scripts/bore_701.py"
             python3 "$GITHUB_WORKSPACE/scripts/bore_702.py"
-            python3 "$GITHUB_WORKSPACE/scripts/bore_704.py"
             if [ "$SCHED_MODE" = "eevdf-mainline" ] || [ "$SCHED_MODE" = "eevdf-mainline2" ] || [ "$SCHED_MODE" = "eevdf-mainline3" ] || [ "$SCHED_MODE" = "eevdf-mainline4" ] || [ "$SCHED_MODE" = "eevdf-mainline5" ] || [ "$SCHED_MODE" = "eevdf-mainline6" ] || [ "$SCHED_MODE" = "eevdf-mainline7" ] || [ "$SCHED_MODE" = "eevdf-mainline8" ] || [ "$SCHED_MODE" = "eevdf-mainline9" ]; then
               echo "7b. Wholesale mainline v6.16 delayed-dequeue port (delayed ON)..."
               python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline_delayed.py"
@@ -342,15 +341,9 @@ jobs:
               grep -q "sysctl_sched_delay_dequeue __read_mostly = 1;" kernel/sched/fair.c
             fi
             grep -q "migration_type != migrate_load" kernel/sched/fair.c
-            grep -q 'SCHED_BORE_VERSION  "7.0.4"' include/linux/sched/bore.h
-            grep -q "BURST_CACHE_THREAD_LIMIT 126" kernel/sched/bore.c
-            grep -q "static bool has_more_children" kernel/sched/bore.c
-            grep -q "static void update_subtree_cache" kernel/sched/bore.c
-            grep -q "parent->group_leader->rt.bore_subtree" kernel/sched/bore.c
-            grep -q "for_each_child_task(thread, child)" kernel/sched/bore.c
-            grep -q "rcu_access_pointer(child->real_parent) != thread" kernel/sched/bore.c
-            grep -q "p->in_iowait" kernel/sched/fair.c
-            ! grep -q "count_children_upto2" kernel/sched/bore.c
+            grep -q 'SCHED_BORE_VERSION  "7.0.2"' include/linux/sched/bore.h
+            grep -q "list_for_each_entry_rcu(child, &p->children, sibling)" kernel/sched/bore.c
+            grep -q "rcu_access_pointer(child->real_parent) != parent" kernel/sched/bore.c
             grep -q "for_each_process_thread(process, task)" kernel/sched/bore.c
             grep -q "!se->sched_delayed" kernel/sched/fair.c
             grep -q "reweight_task(p, effective_prio_bore(p));" kernel/sched/fair.c
@@ -749,7 +742,7 @@ jobs:
           KVER=$(make -s -C kernel kernelversion 2>/dev/null || echo "6.1.195")
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/banner
           sed -i "s/GKI 6.1.190/GKI ${KVER}/g" anykernel/anykernel.sh
-          if [ "${{ inputs.sched_mode }}" = "cfs-bore" ]; then BORE_LABEL="BORE v7.0.1 CFS"; elif [ "${{ inputs.sched_mode }}" = "delay-off" ]; then BORE_LABEL="BORE v7.0.4 delay-off"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline9" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline9"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline8" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline8"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline7" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline7"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline6" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline6"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline5" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline5"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline4" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline4"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline3" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline3"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline2" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline2"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-mainline"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix5" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-fix5"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix4" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-fix4"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix3" ]; then BORE_LABEL="BORE v7.0.4 EEVDF-fix3"; else BORE_LABEL="BORE v7.0.4 EEVDF-fix2"; fi
+          if [ "${{ inputs.sched_mode }}" = "cfs-bore" ]; then BORE_LABEL="BORE v7.0.1 CFS"; elif [ "${{ inputs.sched_mode }}" = "delay-off" ]; then BORE_LABEL="BORE v7.0.2 delay-off"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline9" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline9"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline8" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline8"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline7" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline7"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline6" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline6"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline5" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline5"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline4" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline4"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline3" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline3"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline2" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline2"; elif [ "${{ inputs.sched_mode }}" = "eevdf-mainline" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-mainline"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix5" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix5"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix4" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix4"; elif [ "${{ inputs.sched_mode }}" = "eevdf-fix3" ]; then BORE_LABEL="BORE v7.0.2 EEVDF-fix3"; else BORE_LABEL="BORE v7.0.2 EEVDF-fix2"; fi
           sed -i "s/BORE v7.0.0/${BORE_LABEL}/g" anykernel/banner anykernel/anykernel.sh
           grep -q "${BORE_LABEL}" anykernel/banner && grep -q "${BORE_LABEL}" anykernel/anykernel.sh
           echo "       Reflex v0.4.0 • RKX v1.6 • Kcompressd v0.5 • BBG" >> anykernel/banner
@@ -837,7 +830,7 @@ jobs:
           BUILD_LTOS="${{ needs.setup-matrix.outputs.ltos }}" \
           BUILD_VARIANTS="${{ needs.setup-matrix.outputs.variants }}" \
           KERNEL_VER="6.1.195" \
-          BORE_VER=7.0.4 python3 scripts/generate_release_notes.py --append
+          BORE_VER=7.0.2 python3 scripts/generate_release_notes.py --append
 
           gh release create "$TAG" release_assets/*.zip \
             --repo "${{ github.repository }}" \
@@ -869,4 +862,4 @@ jobs:
           LTO_MODE: ${{ inputs.lto_mode }}
           VARIANTS: ${{ inputs.root_variant }}
         run: |
-          BORE_VER=7.0.4 python3 scripts/telegram_notify.py
+          BORE_VER=7.0.2 python3 scripts/telegram_notify.py
