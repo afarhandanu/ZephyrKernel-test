@@ -12,6 +12,8 @@
 
 **High-performance, KABI-compliant Android Generic Kernel Image (GKI 2.0) built for `android14-6.1` devices (tested on Xiaomi POCO X7 / Redmi Note 14 Pro 5G `malachite` — MediaTek Dimensity 7300-Ultra `mt6878`), upstreamed to Linux 6.1.195 LTS on the ZephyrKernel ACK mirror `android14-6.1-lts` base.**
 
+**Latest kernel: 6.1.195 `eevdf-mainline9`, BORE v7.0.2, `mglru` (default).**
+
 [📥 **Download Latest Release**](https://github.com/afarhandanu/ZephyrKernel-test/releases/latest) · [⚙️ **Run CI Build**](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-195.yml)
 
 </div>
