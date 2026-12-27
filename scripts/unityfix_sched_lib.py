@@ -83,7 +83,6 @@ bool is_sched_lib_based_app(void)
 \tstruct vm_area_struct *vma;
 \tstruct mm_struct *mm;
 \tbool found = false;
-\tVMA_ITERATOR(vmi, NULL, 0);
 
 \t/* Neutral defaults: nothing set by userspace, nothing changes. */
 \tif (!sched_lib_mask_force ||
@@ -101,7 +100,9 @@ bool is_sched_lib_based_app(void)
 \t}
 
 \tmmap_read_lock(mm);
-\tvma_iter_init(&vmi, mm, 0);
+\t{
+\tVMA_ITERATOR(vmi, mm, 0);
+
 \tfor_each_vma(vmi, vma) {
 \t\tconst char *name;
 
@@ -127,6 +128,7 @@ bool is_sched_lib_based_app(void)
 \t\t\t\tgoto out;
 \t\t\t}
 \t\t}
+\t}
 \t}
 out:
 \tmmap_read_unlock(mm);
