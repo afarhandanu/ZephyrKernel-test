@@ -9,12 +9,13 @@ On top of eevdf-mainline9 (RCU read-side guard in dequeue_entity):
    that a PI waiter/boost path can still walk. Force a terminal
    dequeue instead (delay = false).
 
-2. Class switch (kernel/sched/core.c, switched_from_fair anchor
+2. Class switch (kernel/sched/core.c, __setscheduler_params anchor
    prev_class != next_class && p->se.sched_delayed): the existing
    mainline2 block terminally dequeues via
-   dequeue_task_fair(DEQUEUE_SPECIAL | DEQUEUE_NOCLOCK), which
-   reconciles the fair accounting; explicitly clear any remaining
-   sched_delayed state afterwards so no delayed state leaks into RT.
+   dequeue_task(DEQUEUE_SLEEP | DEQUEUE_DELAYED | DEQUEUE_NOCLOCK),
+   which reconciles the fair accounting; explicitly clear any
+   remaining sched_delayed state afterwards so no delayed state
+   leaks into RT.
 
 3. BORE reweight (kernel/sched/fair.c, switched_to_fair call
    reweight_task(p, effective_prio_bore(p))): skip the reweight while
@@ -85,8 +86,15 @@ edit(FAIR,
 if "prev_class != next_class && p->se.sched_delayed" not in CORE.read_text():
     sys.exit("eevdf-mainline10: class-switch anchor prev_class != next_class && p->se.sched_delayed not found in core.c")
 edit(CORE,
-    "\t\tdequeue_task_fair(rq, p, DEQUEUE_SPECIAL | DEQUEUE_NOCLOCK);",
-    "\t\tdequeue_task_fair(rq, p, DEQUEUE_SPECIAL | DEQUEUE_NOCLOCK);\n"
+    "\tif (prev_class != next_class && p->se.sched_delayed &&\n"
+    "\t    prev_class == &fair_sched_class && task_on_rq_queued(p) &&\n"
+    "\t    p->se.on_rq)\n"
+    "\t\tdequeue_task(rq, p, DEQUEUE_SLEEP | DEQUEUE_DELAYED | DEQUEUE_NOCLOCK);\n"
+    "\telse if (prev_class != next_class && p->se.sched_delayed &&",
+    "\tif (prev_class != next_class && p->se.sched_delayed &&\n"
+    "\t    prev_class == &fair_sched_class && task_on_rq_queued(p) &&\n"
+    "\t    p->se.on_rq) {\n"
+    "\t\tdequeue_task(rq, p, DEQUEUE_SLEEP | DEQUEUE_DELAYED | DEQUEUE_NOCLOCK);\n"
     "\t\t/* eevdf-mainline10: clear delayed on class switch. The\n"
     "\t\t * dequeue above reconciled the fair accounting; make sure\n"
     "\t\t * no sched_delayed state leaks into the RT class. */\n"
@@ -94,7 +102,8 @@ edit(CORE,
     "\t\t\tWARN_ONCE(1, \"eevdf-mainline10: class-switch guard hit comm=%s pid=%d\\n\",\n"
     "\t\t\t\t  p->comm, p->pid);\n"
     "\t\t\tp->se.sched_delayed = false;\n"
-    "\t\t}",
+    "\t\t}\n"
+    "\t} else if (prev_class != next_class && p->se.sched_delayed &&",
     "class-switch delayed clear")
 
 # 3. BORE reweight guard in switched_to_fair.
