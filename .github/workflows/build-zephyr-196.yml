@@ -307,13 +307,13 @@ jobs:
                               grep -q "rcu_blocked_node" kernel/sched/fair.c
                               grep -q "eevdf-mainline9: RCU guard hit" kernel/sched/fair.c
                               grep -q "#ifdef CONFIG_PREEMPT_RCU" kernel/sched/fair.c
-          if [ "$SCHED_MODE" = "eevdf-mainline10" ]; then
-            echo "7k. eevdf-mainline10 PI/RT/BORE guards..."
-            python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline10.py"
-            grep -q "eevdf-mainline10: PI chain tasks never delay-dequeue" kernel/sched/fair.c
-            grep -q "eevdf-mainline10: clear delayed on class switch" kernel/sched/core.c
-            grep -q "eevdf-mainline10: no BORE reweight while delayed" kernel/sched/fair.c
-          fi
+                if [ "$SCHED_MODE" = "eevdf-mainline10" ]; then
+                  echo "7k. eevdf-mainline10 PI/RT/BORE guards..."
+                  python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline10.py"
+                  grep -q "eevdf-mainline10: PI chain tasks never delay-dequeue" kernel/sched/fair.c
+                  grep -q "eevdf-mainline10: clear delayed on class switch" kernel/sched/core.c
+                  grep -q "eevdf-mainline10: no BORE reweight while delayed" kernel/sched/fair.c
+                fi
                             fi
                           fi
                         fi
