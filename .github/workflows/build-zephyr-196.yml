@@ -304,6 +304,10 @@ jobs:
                   grep -q "eevdf-mainline10: clear delayed on class switch" kernel/sched/core.c
                   grep -q "eevdf-mainline10: no BORE reweight while delayed" kernel/sched/fair.c
                 fi
+                echo "7l. UnityFix sched_lib support..."
+                python3 "$GITHUB_WORKSPACE/scripts/unityfix_sched_lib.py"
+                grep -q "unityfix: masked CPUs report an inflated max to lib apps" drivers/cpufreq/cpufreq.c
+                grep -q "sched_lib_mask_force" kernel/sysctl.c
                             fi
                           fi
                         fi
