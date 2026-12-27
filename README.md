@@ -1,39 +1,41 @@
 <div align="center">
 
-# ⚡ ZephyrKernel — GKI 2.0 (`android14-6.1.195`)
+# ⚡ ZephyrKernel — GKI 2.0 (`android14-6.1.196`)
 
-[![Build ZephyrKernel (GKI 6.1.195)](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-195.yml/badge.svg)](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-195.yml)
+[![Build ZephyrKernel (GKI 6.1.196)](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-196.yml/badge.svg)](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-196.yml)
 [![Latest Release](https://img.shields.io/github/v/release/afarhandanu/ZephyrKernel-test?label=Latest%20Release&color=00b4d8)](https://github.com/afarhandanu/ZephyrKernel-test/releases/latest)
-![Kernel Version](https://img.shields.io/badge/Linux-6.1.195%20LTS-blue?logo=linux)
+![Kernel Version](https://img.shields.io/badge/Linux-6.1.196%20LTS-blue?logo=linux)
 ![KMI](https://img.shields.io/badge/KMI-android14--11--Zephyr-success?logo=android)
 ![Compiler](https://img.shields.io/badge/Compiler-Neutron%20Clang%2024.0.0%20%2B%20ThinLTO-purple?logo=llvm)
 ![Scheduler](https://img.shields.io/badge/Sched-BORE%20v7.0.2%20%2B%20ADIOS%203.3.5-red?logo=linux)
 ![Builder](https://img.shields.io/badge/Builder-kucingbalap1644%40ZephyrCI-orange)
 
-**High-performance, KABI-compliant Android Generic Kernel Image (GKI 2.0) built for `android14-6.1` devices (tested on Xiaomi POCO X7 / Redmi Note 14 Pro 5G `malachite` — MediaTek Dimensity 7300-Ultra `mt6878`), upstreamed to Linux 6.1.195 LTS on the ZephyrKernel ACK mirror `android14-6.1-lts` base.**
+**High-performance, KABI-compliant Android Generic Kernel Image (GKI 2.0) built for `android14-6.1` devices (tested on Xiaomi POCO X7 / Redmi Note 14 Pro 5G `malachite` — MediaTek Dimensity 7300-Ultra `mt6878`), upstreamed to Linux 6.1.196 LTS on the ZephyrKernel ACK mirror `android14-6.1-lts` base.**
 
-[📥 **Download Latest Release**](https://github.com/afarhandanu/ZephyrKernel-test/releases/latest) · [⚙️ **Run CI Build**](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-195.yml)
+[📥 **Download Latest Release**](https://github.com/afarhandanu/ZephyrKernel-test/releases/latest) · [⚙️ **Run CI Build**](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-196.yml)
 
 </div>
 
 > [!NOTE]
-> **This page shows Linux 6.1.195, the version built most recently.** Looking for the other version? Both stay available, use the download links below. All builds are kept in [Releases](https://github.com/afarhandanu/ZephyrKernel-test/releases).
+> **This page shows Linux 6.1.196, the version built most recently.** Looking for another version? All versions stay available, use the download links below. All builds are kept in [Releases](https://github.com/afarhandanu/ZephyrKernel-test/releases).
 
 | Version | Base source | Download | Build | |
 | :--- | :--- | :--- | :--- | :--- |
 | **6.1.190** | SAGA `upgrade-190-v2` | [📥 6.1.190 releases](https://github.com/afarhandanu/ZephyrKernel-test/releases?q=6.1.190&expanded=true) | [`build-zephyr.yml`](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr.yml) |  |
 | **6.1.193** | Luminaire `android14-6.1-lts` | [📥 6.1.193 releases](https://github.com/afarhandanu/ZephyrKernel-test/releases?q=6.1.193&expanded=true) | [`build-zephyr-193.yml`](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-193.yml) |  |
 | **6.1.194** | Luminaire `android14-6.1-lts` | [📥 6.1.194 releases](https://github.com/afarhandanu/ZephyrKernel-test/releases?q=6.1.194&expanded=true) | [`build-zephyr-194.yml`](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-194.yml) |  |
-| **6.1.195** | ZephyrKernel ACK mirror `android14-6.1-lts` | [📥 6.1.195 releases](https://github.com/afarhandanu/ZephyrKernel-test/releases?q=6.1.195&expanded=true) | [`build-zephyr-195.yml`](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-195.yml) | **shown on this page** |
+| **6.1.195** | ZephyrKernel ACK mirror `android14-6.1-lts` | [📥 6.1.195 releases](https://github.com/afarhandanu/ZephyrKernel-test/releases?q=6.1.195&expanded=true) | [`build-zephyr-195.yml`](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-195.yml) |  |
+| **6.1.196** | ZephyrKernel ACK mirror `android14-6.1-lts` | [📥 6.1.196 releases](https://github.com/afarhandanu/ZephyrKernel-test/releases?q=6.1.196&expanded=true) | [`build-zephyr-196.yml`](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-196.yml) | **shown on this page** |
 
 ---
 
 ## ✨ Key Features & Enhancements
 
 ### 🔥 CPU, Scheduler, & Toolchain
-- **Upstream Linux 6.1.195 LTS Core:** Built on the ZephyrKernel ACK mirror `android14-6.1-lts` tree, which mirrors Google's Android Common Kernel merge of upstream Linux 6.1.195 LTS, with the same Zephyr KMI fixes and addon patches applied on top as on 6.1.194.
+- **Upstream Linux 6.1.196 LTS Core:** Built on the ZephyrKernel ACK mirror `android14-6.1-lts` tree, which mirrors Google's Android Common Kernel merge of upstream Linux 6.1.196 LTS, with the same Zephyr KMI fixes and addon patches applied on top as on 6.1.195.
 - **Power-Efficient Workqueues (`CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y`):** Shifts workqueues to energy-efficient CPU cores when idle, reducing background battery drain significantly.
 - **BORE CPU Scheduler (`v7.0.2`):** *Burst-Oriented Response Enhancer* (`kernel.sched_bore = 1`) for ultra-responsive UI rendering, low touch latency, and smooth multitasking under heavy load.
+- **EEVDF Delayed Dequeue (`eevdf-mainline10`):** Mainline delayed-dequeue backport running alongside Xiaomi `mi_schedule`, with RCU-stall, PI-chain, class-switch, and BORE-reweight guards so delayed entities are terminally dequeued instead of stalling grace periods or leaking into RT.
 - **ADIOS I/O Scheduler (`v3.3.5` Default Over `mq-deadline`):** *Adaptive Deadline I/O Scheduler* (`CONFIG_MQ_IOSCHED_ADIOS=y` + `CONFIG_MQ_IOSCHED_DEFAULT_ADIOS=y`) with learning-based adaptive latency control and transparent override against vendor `mq-deadline` init scripts (`init.mt6878*.rc`) for lower UFS latency.
 - **Neutron Clang `24.0.0git` + LLD `24.0.0`:** Configurable Link-Time Optimization supporting **ThinLTO (`CONFIG_LTO_CLANG_THIN=y`)**, **FullLTO (`CONFIG_LTO_CLANG_FULL=y`)**, or **NoLTO (`CONFIG_LTO_NONE=y`)**, paired with **Clang Control Flow Integrity (`CONFIG_CFI_CLANG=y`)** and persistent **`ccache`** compiler caching.
 - **Mainline Catch-up Backports:** Includes `schedutil_catchup`, `workqueue_catchup`, and `ufs_writebooster_catchup` for optimal frequency scaling and UFS storage throughput.
@@ -55,6 +57,7 @@
 - **TTL / HL Mangling (`IP_NF_TARGET_TTL` & `IP6_NF_TARGET_HL`):** Native packet hop-limit/TTL modification support for hotspot/tethering quota bypass.
 
 ### 🎮 Gaming, Containers, & Hardware Security
+- **UnityFix Support (`sched_lib_name` + `sched_lib_mask_force`):** WALT-style sysctls under `/proc/sys/kernel/`; processes mapping a listed library (e.g. `libunity.so`) see an inflated `cpuinfo_max_freq` for masked CPUs, so Unity games spread threads across the masked cores instead of pinning only to max-capacity cores. Neutral by default (empty list, mask `0`) until the UnityFix module sets values.
 - **NTSYNC (`/dev/ntsync`):** Native Windows NT synchronization primitive driver for **Winlator / Mobox / Wine / Proton** PC gaming emulators.
 - **Droidspaces / System V IPC (KABI-Safe):** `CONFIG_SYSVIPC=y` mapped into `ANDROID_KABI_USE(6, 7, 8)` padding slots, preserving exact MediaTek `struct task_struct` offsets (`#0x988`) for Linux containers/Docker without breaking vendor modules.
 - **Re:Kernel (` Port 22 `):** Built-in Netlink server (`/proc/rekernel/22`) monitoring Binder transactions and signals to frozen apps for instant wakeups with **Millet / NoActive / Scene / Thanox**.
@@ -78,9 +81,9 @@
 
 ## 🚀 How to Build & Release via GitHub Actions
 
-1. Open the [**Actions**](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-195.yml) tab.
-2. Select **Build ZephyrKernel (GKI 6.1.195)** and click **Run workflow**.
-3. Choose your desired options (Branding is permanently locked to `6.1.195-android14-11-Zephyr` / `kucingbalap1644@ZephyrCI` and protected by owner verification):
+1. Open the [**Actions**](https://github.com/afarhandanu/ZephyrKernel-test/actions/workflows/build-zephyr-196.yml) tab.
+2. Select **Build ZephyrKernel (GKI 6.1.196)** and click **Run workflow**.
+3. Choose your desired options (Branding is permanently locked to `6.1.196-android14-11-Zephyr` / `kucingbalap1644@ZephyrCI` and protected by owner verification):
    - **Root Variant (`root_variant`):**
      - `finasu` — **FinaSU v1.5.0+** + SUSFS v2.4.0 Built-in (Default)
      - `ksunext` — **KernelSU-Next (`dev-susfs`)** + SUSFS Built-in
@@ -106,7 +109,7 @@
 > [!IMPORTANT]
 > Always back up your stock `boot` and `init_boot` images before flashing any custom kernel.
 
-1. Download the latest `Zephyr-GKI-6.1.195-*.zip` from [**Releases**](https://github.com/afarhandanu/ZephyrKernel-test/releases/latest).
+1. Download the latest `Zephyr-GKI-6.1.196-*.zip` from [**Releases**](https://github.com/afarhandanu/ZephyrKernel-test/releases/latest).
 2. Flash the `.zip` using **Franco Kernel Manager (FKM)**, **Kernel Flasher**, **Bolt**, or Custom Recovery.
 3. Reboot and enjoy!
 
