@@ -892,8 +892,8 @@ index 00000000..18d62cc1
 +		goto stop_kthread;
 +	}
 +
-+	tunables->up_rate_limit_us = cpufreq_policy_transition_delay_us(policy);
-+	tunables->down_rate_limit_us = cpufreq_policy_transition_delay_us(policy);
++	tunables->up_rate_limit_us = 0;
++	tunables->down_rate_limit_us = 0;
 +	tunables->hispeed_load = 90;
 +	tunables->hispeed_freq = 0;
 +
