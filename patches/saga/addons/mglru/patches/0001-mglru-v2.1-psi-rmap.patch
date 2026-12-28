@@ -151,7 +151,7 @@ index 28e31faa2..b1ca66500 100644
 +
 +/* SAGA: mm-backports rmap-exiting */
 diff --git a/mm/vmscan.c b/mm/vmscan.c
-index cfdfd005c..f0f10a0eb 100644
+index 99b58ff..1faf5c8 100644
 --- a/mm/vmscan.c
 +++ b/mm/vmscan.c
 @@ -5381,10 +5381,13 @@ static bool should_run_aging(struct lruvec *lruvec, unsigned long max_seq,
@@ -171,17 +171,16 @@ index cfdfd005c..f0f10a0eb 100644
  
  	/*
  	 * The aging tries to be lazy to reduce the overhead, while the eviction
-@@ -5880,19 +5883,14 @@ static ssize_t show_enabled(struct kobject *kobj, struct kobj_attribute *attr, c
+@@ -5935,19 +5938,13 @@ static ssize_t show_enabled(struct kobject *kobj, struct kobj_attribute *attr, c
  	return snprintf(buf, PAGE_SIZE, "0x%04x\n", caps);
  }
  
 -/* see Documentation/admin-guide/mm/multigen_lru.rst for details */
 -static ssize_t store_enabled(struct kobject *kobj, struct kobj_attribute *attr,
 -			     const char *buf, size_t len)
-+/* SAGA: MGLRU v2: delayed enable + ignore userspace numeric 0 */
-+#define SAGA_MGLRU_DELAY_S	90
-+
-+static bool saga_mglru_user_off;	/* 'n' written: cancel delayed enable */
++/* saga-mglru hybrid: on from boot (LRU_GEN_ENABLED), ignore numeric 0,
++ * explicit 'n' disables, caps limited to CORE|MM_WALK (no NONLEAF_YOUNG) */
++#define SAGA_MGLRU_CAPS	(BIT(LRU_GEN_CORE) | BIT(LRU_GEN_MM_WALK))
 +
 +static void saga_mglru_apply_caps(unsigned int caps)
  {
@@ -197,25 +196,11 @@ index cfdfd005c..f0f10a0eb 100644
  
  	for (i = 0; i < NR_LRU_GEN_CAPS; i++) {
  		bool enabled = caps & BIT(i);
-@@ -5904,6 +5903,52 @@ static ssize_t store_enabled(struct kobject *kobj, struct kobj_attribute *attr,
+@@ -5959,6 +5956,36 @@ static ssize_t store_enabled(struct kobject *kobj, struct kobj_attribute *attr,
  		else
  			static_branch_disable(&lru_gen_caps[i]);
  	}
 +}
-+
-+static void saga_mglru_delayed_enable(struct work_struct *work)
-+{
-+	if (READ_ONCE(saga_mglru_user_off)) {
-+		pr_info("saga-mglru: delayed enable skipped (userspace wrote 'n')\n");
-+		return;
-+	}
-+	saga_mglru_apply_caps(-1);	/* same as writing 'y' */
-+	pr_info("saga-mglru: enabled after %ds delay, caps=0x%04x\n", SAGA_MGLRU_DELAY_S,
-+		(unsigned int)((get_cap(LRU_GEN_CORE) ? BIT(LRU_GEN_CORE) : 0) |
-+			(arch_has_hw_pte_young() && get_cap(LRU_GEN_MM_WALK) ? BIT(LRU_GEN_MM_WALK) : 0) |
-+			(arch_has_hw_nonleaf_pmd_young() && get_cap(LRU_GEN_NONLEAF_YOUNG) ? BIT(LRU_GEN_NONLEAF_YOUNG) : 0)));
-+}
-+static DECLARE_DELAYED_WORK(saga_mglru_enable_work, saga_mglru_delayed_enable);
 +
 +/* see Documentation/admin-guide/mm/multigen_lru.rst for details */
 +static ssize_t store_enabled(struct kobject *kobj, struct kobj_attribute *attr,
@@ -227,13 +212,11 @@ index cfdfd005c..f0f10a0eb 100644
 +	if (vis > 16)
 +		vis = 16;
 +
-+	if (tolower(*buf) == 'n') {
++	if (tolower(*buf) == 'n')
 +		caps = 0;
-+		WRITE_ONCE(saga_mglru_user_off, true);
-+	} else if (tolower(*buf) == 'y') {
-+		caps = -1;
-+		WRITE_ONCE(saga_mglru_user_off, false);
-+	} else if (kstrtouint(buf, 0, &caps)) {
++	else if (tolower(*buf) == 'y')
++		caps = SAGA_MGLRU_CAPS;
++	else if (kstrtouint(buf, 0, &caps)) {
 +		return -EINVAL;
 +	}
 +
@@ -246,17 +229,7 @@ index cfdfd005c..f0f10a0eb 100644
 +
 +	pr_info("saga-mglru: write '%.*s' by %s[%d]\n",
 +		vis, buf, current->comm, task_pid_nr(current));
-+	saga_mglru_apply_caps(caps);
++	saga_mglru_apply_caps(caps ? SAGA_MGLRU_CAPS : 0);
  
  	return len;
  }
-@@ -6357,6 +6402,9 @@ static int __init init_lru_gen(void)
- 	debugfs_create_file("lru_gen", 0644, NULL, NULL, &lru_gen_rw_fops);
- 	debugfs_create_file("lru_gen_full", 0444, NULL, NULL, &lru_gen_ro_fops);
- 
-+	/* SAGA: MGLRU v2: turn MGLRU on once boot has settled */
-+	schedule_delayed_work(&saga_mglru_enable_work, SAGA_MGLRU_DELAY_S * HZ);
-+
- 	return 0;
- };
- late_initcall(init_lru_gen);
