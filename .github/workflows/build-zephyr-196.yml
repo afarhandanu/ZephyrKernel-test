@@ -170,6 +170,9 @@ jobs:
           echo "Applying verified KMI-compatible config from device..."
           cp zephyr_defconfig kernel/arch/arm64/configs/gki_defconfig
       - name: Apply KMI ABI Fixes & Core Addons (SYSVIPC KABI, Module CRC/Export Bypass, LZ4+ZSTD, LZ4KD, BBRv3, BORE, ADIOS 3.3.5, le9uo, Re:Kernel, NTSYNC, BBG)
+        env:
+          INPUT_SCHED_MODE: ${{ inputs.sched_mode }}
+          INPUT_MEMORY_MODE: ${{ inputs.memory_mode }}
         run: |
           set -euo pipefail
           git clone --depth=1 https://github.com/WildKernels/kernel_patches.git wild_patches
@@ -217,7 +220,7 @@ jobs:
           echo "6. Setting up Baseband Security Guard (BBG)..."
           curl -fsSL "https://raw.githubusercontent.com/vc-teahouse/Baseband-guard/main/setup.sh" | bash
           sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' security/Kconfig
-          SCHED_MODE="${{ inputs.sched_mode }}"
+          SCHED_MODE="$INPUT_SCHED_MODE"
           if [ "$SCHED_MODE" = "cfs-bore" ]; then
             echo "7. Applying CFS + BORE v7.0.1 (Luminaire, discriminator No.3)..."
             curl -fsSL -o ../bore-v7.0.1.patch "https://raw.githubusercontent.com/dikafarabian/workbench/524e018b6865dab53af855f83e684a7d58fc0ff0/kernel/patches/bore/bore-v7.0.1.patch"
@@ -359,7 +362,7 @@ jobs:
             grep -q "reweight_task(p, effective_prio_bore(p));" kernel/sched/fair.c
           fi
           grep -q "^config SCHED_BORE" init/Kconfig
-          if [ "${{ inputs.memory_mode }}" = "mglru" ]; then
+          if [ "$INPUT_MEMORY_MODE" = "mglru" ]; then
             echo "8. Applying MGLRU v2.1 + PSI/rmap backports (le9uo skipped)..."
             patch -p1 --fuzz=3 < ../patches/saga/addons/mglru/patches/0001-mglru-v2.1-psi-rmap.patch
             grep -q "saga-mglru" mm/vmscan.c
