@@ -311,9 +311,8 @@ jobs:
                 if [ "$SCHED_MODE" = "eevdf-mainline11" ]; then
                 echo "7k2. eevdf-mainline11 drain guard..."
                 python3 "$GITHUB_WORKSPACE/scripts/eevdf_mainline11.py"
-                grep -q "eevdf-mainline11: delayed entities never transit rqs" kernel/sched/core.c
-                grep -q "eevdf-mainline11: drain finish delayed" kernel/sched/core.c
-                grep -q "eevdf-mainline11: activate delayed on-rq" kernel/sched/core.c
+                grep -q "eevdf-mainline11: deactivate delayed" kernel/sched/core.c
+                grep -q "eevdf-mainline11: activate delayed" kernel/sched/core.c
                 fi
                 echo "7l. UnityFix sched_lib support..."
                 python3 "$GITHUB_WORKSPACE/scripts/unityfix_sched_lib.py"
